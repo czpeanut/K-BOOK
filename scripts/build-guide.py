@@ -84,11 +84,15 @@ for q in face['primitives']:
             b_ = np.asarray(im.convert('RGB'), 'f4'); y = np.linspace(0, 1, len(b_))[:, None, None]; x = np.abs(np.linspace(-1, 1, b_.shape[1]))[None, :, None]
             k = np.clip((.475 - y) / .05, 0, 1) * np.clip((.9 - x) / .2, 0, 1); im = rgba(b_ * (1 - k * np.array([.05, .13, .13])), a)
         im.thumbnail((1024, 1024)); fm[key] = material('face_' + key.lower().replace('_00', ''), im)
+def small(p):                               # 嘴巴縮小：以嘴為中心往內收，越遠影響越小（眼睛不動）
+    g = np.exp(-(p[:, 0] / .034) ** 2 - ((p[:, 1] - 1.197) / .019) ** 2) * (p[:, 2] < -.03); q = p.copy()
+    q[:, 0] *= 1 - .36 * g; q[:, 1] = 1.197 + (p[:, 1] - 1.197) * (1 - .26 * g); return q
 fp = []
 for q in face['primitives']:
     n = A.j['materials'][q['material']]['name']; key = next((k for k in fm if k in n), None)
     if not key: continue
-    P, N, UV, I, J, W = read(A, q, 0); fp.append(prim(P, N, UV, I, fm[key], J, W, [A.acc(q['targets'][t]['POSITION']).astype('f8') for t in ti]))
+    P, N, UV, I, J, W = read(A, q, 0); D = [A.acc(q['targets'][t]['POSITION']).astype('f8') for t in ti]; P2 = small(P)
+    fp.append(prim(P2, N, UV, I, fm[key], J, W, [small(P + d) - P2 for d in D]))
 
 # ── 身體：衣服遮住的地方不要，只留脖子、手、腿 ──
 body = A.j['meshes'][1]['primitives']; bp = []

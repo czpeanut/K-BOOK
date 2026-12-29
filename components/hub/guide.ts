@@ -258,7 +258,7 @@ export class Guide {
     const talk = t < this.talkUntil
     f.mouth += ((talk ? 0.05 + 0.75 * Math.abs(Math.sin(t * 9.3) * Math.sin(t * 4.1 + 1)) : 0) - f.mouth) * Math.min(1, dt * 18)
     this.laugh += ((t < this.laughUntil ? 1 : 0) - this.laugh) * Math.min(1, dt * 8)
-    const w: Record<string, number> = { blink: f.blink, fun: f.smile * 0.62 * (1 - this.laugh) * (1 - f.mouth * 0.5), joy: this.laugh * 0.6, a: f.mouth * 0.7 * (1 - this.laugh * 0.6), browJoy: f.smile * 0.5, browUp: Math.max(0, f.brow) * 0.6, smileEye: 0 }
+    const w: Record<string, number> = { blink: f.blink, fun: f.smile * 0.5 * (1 - this.laugh) * (1 - f.mouth * 0.5), joy: this.laugh * 0.5, a: f.mouth * 0.6 * (1 - this.laugh * 0.6), browJoy: f.smile * 0.5, browUp: Math.max(0, f.brow) * 0.6, smileEye: 0 }
     for (const m of this.morph) for (const n in w) m.i[m.d[n]] = w[n]
     // 轉頭時頭髮慢半拍
     const vel = (this.head.rotation.y - this.prevYaw) / Math.max(dt, 0.001); this.prevYaw = this.head.rotation.y
