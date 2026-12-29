@@ -8,6 +8,7 @@ import { compute, unitKey } from '@/lib/mastery'
 import { googleEvent, googleLink, makePlan, toIcs } from '@/lib/plan'
 import { EMPTY, exportData, getState, importData, update, type Attempt } from '@/lib/store'
 import { MENU } from '@/lib/menu'
+import { SLUG, type Shard, type Unit } from '@/lib/bank'
 
 const pool: Item[] = Array.from({ length: 6 }, (_, k) => Array.from({ length: 16 }, (_, i) => ({ i: `${k}-${i}`, k: `k${k}`, d: i % 4 + 1 }))).flat()
 const at = (o: Partial<Attempt>): Attempt => ({ t: Date.now(), q: 'q', k: 'k', u: '1-2', s: '數學', b: '7-1', d: 2, ok: true, ms: 30000, m: 'target', ...o })
@@ -55,5 +56,12 @@ describe('備份與題庫', () => {
   beforeEach(() => { update(() => EMPTY) })
   it('匯出再匯入一樣；壞檔案不動資料', () => { update(() => ({ name: '小可' })); const s = exportData(); update(() => ({ name: '' })); expect(importData(s)).toBe(true); expect(getState().name).toBe('小可'); expect(importData('{"v":2}')).toBe(false); expect(getState().name).toBe('小可') })
   it('選單 5 區 15 頁，網址不重複', () => { const l = MENU.flatMap(m => m.subs.map(s => s.href)); expect(MENU.length).toBe(5); expect(new Set(l).size).toBe(l.length) })
-  it('題庫每題都有出處、選項和合法答案', () => { const c = JSON.parse(readFileSync('public/bank/catalog.json', 'utf8')); let n = 0; for (const [s, bs] of Object.entries(c.subjects as Record<string, Record<string, unknown>>)) for (const b of Object.keys(bs)) { const f = c.files?.[`${s}|${b}`] ?? c.slugs?.[s]; if (!f) continue; n++ } expect(c.total).toBeGreaterThan(40000); void n })
+  it('題庫每題都有出處、選項和合法答案', () => {
+    const c = JSON.parse(readFileSync('public/bank/catalog.json', 'utf8')); let n = 0; const bad: string[] = [], ids = new Set<string>()
+    for (const [s, bs] of Object.entries(c.subjects as Record<string, Record<string, Unit[]>>)) for (const [b, us] of Object.entries(bs)) {
+      const units = new Set(us.map(u => u.id))
+      for (const q of (JSON.parse(readFileSync(`public/bank/${SLUG[s]}-${b}.json`, 'utf8')) as Shard).questions) { n++; ids.add(q.i); if (!q.c || !q.s || q.o.length < 2 || q.o.some(o => !o) || !(q.a >= 0 && q.a < q.o.length) || !units.has(q.u)) bad.push(q.i) }
+    }
+    expect(bad).toEqual([]); expect(n).toBe(c.total); expect(ids.size).toBeGreaterThan(40000)
+  })
 })

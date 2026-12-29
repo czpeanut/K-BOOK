@@ -11,11 +11,11 @@ const LEVEL = [[1, '很弱'], [2, '偏弱'], [3, '普通'], [4, '不錯'], [5, '
 
 /** 學員畫像：三個設定頁共用，填多少畫多少 */
 function Portrait() {
-  const s = useStore(), p = portrait(s, subjectsOf(s.grade || 7)), base = (globalThis as { __KBASE?: string }).__KBASE ?? ''
+  const s = useStore(), p = portrait(s, subjectsOf(s.grade || 7))
   const steps = ['基本資料', '讀書習慣', '成績或強弱科', '月考範圍'], n = p.done.filter(Boolean).length
   return <aside className="portrait">
     <div className="collar"><b>學員畫像</b><span>{n}／4 完成</span></div>
-    <div className="who"><img src={`${base}/guide/idle.webp`} alt="" width={480} height={560} /><div><h2>{s.name || '你的名字'}</h2><p>{s.grade ? GRADES.find(g => g[0] === s.grade)![1] : '年級未設定'}{s.school && `・${s.school.replace('|', ' ')}`}</p>{p.rhythm && <strong>{p.rhythm}</strong>}</div></div>
+    <div className="who"><div><h2>{s.name || '你的名字'}</h2><p>{s.grade ? GRADES.find(g => g[0] === s.grade)![1] : '年級未設定'}{s.school && `・${s.school.replace('|', ' ')}`}</p>{p.rhythm && <strong>{p.rhythm}</strong>}</div></div>
     <ul className="steps">{steps.map((t, i) => <li key={t} data-on={p.done[i]}>{t}</li>)}</ul>
     {p.power.some(x => x.v !== null) ? <div className="powers">{p.power.filter(x => x.v !== null).map(x => <div key={x.s}><span>{x.s}</span><Meter v={x.v} label={x.s} /><small>{x.self ? '自評' : x.v}</small></div>)}</div> : <p className="note">填了成績或強弱科，這裡會長出各科強度。</p>}
     <dl>

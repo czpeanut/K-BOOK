@@ -5,7 +5,7 @@ import { lookup, POS } from '@/lib/words'
 import { unitName, useCatalog } from '@/lib/bank'
 import { unitKey } from '@/lib/mastery'
 import { update, useStore } from '@/lib/store'
-import { Card, Chips, Empty, Field, useGo } from '../ui'
+import { Card, Chips, Empty, Field, nameOf, useGo } from '../ui'
 import MathText from '../MathText'
 
 /** 目前能不能用 AI：null＝檢查中 */
@@ -62,5 +62,5 @@ export function Buddy() {
       {!ms.length && <Chips label="範例" items={[['為什麼負負得正？', '為什麼負負得正？'], ['現在完成式和過去式怎麼分？', '現在完成式怎麼分？'], ['我讀書一直分心怎麼辦？', '一直分心怎麼辦？']] as const} value={null} onPick={send} />}
       <form onSubmit={e => { e.preventDefault(); if (t.trim() && !busy) void send(t.trim()) }}><textarea rows={2} maxLength={3000} aria-label="你的問題" value={t} onChange={e => setT(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} placeholder="輸入問題，Enter 送出" /><button className="btn red" disabled={!t.trim() || busy}>送出</button></form></Card>}
     {err && <p className="err" role="alert">{err}</p>}<Gate ready={ai.ready} what="一對一解惑" />
-    <Card title="找相關單元練習"><Field label="關鍵字"><input value={kw} onChange={e => setKw(e.target.value)} placeholder="例：因式分解、光合作用、過去式" /></Field>{hit.length ? <ul className="found">{hit.map(h => <li key={h.key}><span><b>{h.x}</b> {unitName(h.u)}</span><button className="btn ghost small" onClick={() => go('/study/practice', [h.key])}>練這個</button></li>)}</ul> : kw.trim() && <p className="note">找不到相關單元，換個詞試試。</p>}</Card></div>
+    <Card title="找相關單元練習"><Field label="關鍵字"><input value={kw} onChange={e => setKw(e.target.value)} placeholder="例：因式分解、光合作用、過去式" /></Field>{hit.length ? <ul className="found">{hit.map(h => <li key={h.key}><span><b>{h.x}</b> {nameOf(cat.data, h.key)}</span><button className="btn ghost small" onClick={() => go('/study/practice', [h.key])}>練這個</button></li>)}</ul> : kw.trim() && <p className="note">找不到相關單元，換個詞試試。</p>}</Card></div>
 }

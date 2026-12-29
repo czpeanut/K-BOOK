@@ -11,7 +11,7 @@ const NAME = { focus: '專注', brk: '短休息', long: '長休息' }, SAY = { f
 
 export default function Focus() {
   const s = useStore(), h = s.habits, cat = useCatalog(), go = useGo(), [units, setUnits] = useState<string[]>([]), [ph, setPh] = useState<Phase>('focus'), [n, setN] = useState(0), [left, setLeft] = useState(0), [on, setOn] = useState(false), [live, setLive] = useState(false), [sound, setSound] = useState(true)
-  const end = useRef(0), ac = useRef<AudioContext | null>(null), base = (globalThis as { __KBASE?: string }).__KBASE ?? ''
+  const end = useRef(0), ac = useRef<AudioContext | null>(null)
   useEffect(() => { const g = takeGo(); if (g.length) setUnits(g) }, [])
   const len = (p: Phase) => h[p] * 60, ding = () => { if (!sound || !ac.current) return; const c = ac.current; [0, 0.25].forEach((d, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = i ? 880 : 660; g.gain.setValueAtTime(0.18, c.currentTime + d); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + d + 0.7); o.connect(g).connect(c.destination); o.start(c.currentTime + d); o.stop(c.currentTime + d + 0.8) }) }
   const log = (min: number) => { if (min >= 1) update(o => ({ sessions: [...o.sessions, { t: Date.now(), s: units[0]?.split('|')[0] ?? '自由', units, min: Math.round(min) }] })) }
@@ -30,7 +30,6 @@ export default function Focus() {
   const pct = 1 - left / len(ph), said = SAY[ph][n % SAY[ph].length], R = 128, today = getState().sessions.filter(x => new Date(x.t).toDateString() === new Date().toDateString())
   return <div className={`focus ${ph}`}>
     <div className="dial"><svg viewBox="0 0 300 300" aria-hidden><circle cx={150} cy={150} r={R} /><circle cx={150} cy={150} r={R} className="p" strokeDasharray={2 * Math.PI * R} strokeDashoffset={2 * Math.PI * R * (1 - pct)} transform="rotate(-90 150 150)" /></svg><div role="timer"><span>{NAME[ph]}</span><b>{clock(left)}</b><span>{on ? '' : pct > 0 ? '已暫停' : '準備好就開始'}</span></div></div>
-    <img src={`${base}/guide/${ph === 'focus' ? 'think' : 'cheer'}.webp`} alt="" width={480} height={560} />
     <div className="fside"><p className="say">{said}</p><p className="toms" aria-label={`完成 ${n} 顆番茄`}>{Array.from({ length: h.rounds }, (_, i) => <i key={i} data-on={i < (n % h.rounds || (n && ph === 'long' ? h.rounds : 0))} />)}</p>
       <div className="row"><button className="btn red" onClick={toggle}>{on ? '暫停' : '繼續'}</button><button className="btn ghost" onClick={() => (ph === 'focus' ? stop() : to('focus', true))}>{ph === 'focus' ? '結束' : '跳過休息'}</button><button className="btn ghost" aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? '提示音：開' : '提示音：關'}</button></div>
       {units.length > 0 && <ul className="dots">{units.slice(0, 8).map(u => <li key={u}>{nameOf(cat.data, u)}</li>)}</ul>}

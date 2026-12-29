@@ -24,12 +24,12 @@ export function StuckPage() {
       {list.length ? <ol className="stuck">{(all ? list : list.slice(0, 5)).map((x, i) => { const [, b] = x.key.split('|'); return <li key={x.skill}>
         <div><span className="tag">{x.s}</span><h3>{skillName(c, x.key, x.skill)}</h3><p>{nameOf(c, x.key)}</p><p className="why">{x.why.join('・')}</p>
           {i < 3 && <Tip s={x.s} b={b} k={x.skill} />}
-          {x.base && <p className="base">先補 <button className="link" onClick={() => go('/study/practice', [x.base!.key])}>{nameOf(c, x.base.key)}</button>：{x.base.why}</p>}</div>
+          {x.base && <p className="base">先補 <button className="link" onClick={() => go('/study/practice', [x.base!.key])}>{nameOf(c, x.base.key)}</button>{x.base.why && `：${x.base.why}`}</p>}</div>
         <div className="side"><b>{x.m.eff}</b><Meter v={x.m.eff} label="熟練度" /><small>{STATUS[x.m.status]}</small><button className="btn red small" onClick={() => go('/study/practice', [x.key])}>去突破</button></div>
       </li> })}</ol> : <Empty action={<button className="btn red" onClick={() => go('/study/practice')}>做一份靶向卷</button>}>{st.attempts.length ? '目前沒有卡點，太好了！換個範圍再試試。' : '還沒有作答紀錄。做完一份靶向卷，就能找出你的卡點。'}</Empty>}
       {list.length > 5 && <button className="btn ghost small" onClick={() => setAll(!all)}>{all ? '只看前 5 個' : `看全部 ${list.length} 個`}</button>}
     </Card>
-    <Card title="學科建模" note="熟練度會隨時間淡掉，練習會補回來"><div className="scroll"><table className="model"><thead><tr><th>科目</th><th>熟練度</th><th>答對率</th><th>最近成績</th><th>建議</th><th /></tr></thead><tbody>{model.map(m => <tr key={m.s}><td><b>{m.s}</b><small>{m.n ? `${m.n} 題・${m.skills} 個題型` : '無紀錄'}</small></td><td><Meter v={m.eff} label={`${m.s}熟練度`} /><span className="n">{m.eff ?? '—'}</span></td><td className="n">{m.acc === null ? '—' : `${m.acc}%`}</td><td className="n">{m.score ?? '—'}{m.score !== null && m.prev !== null && <small>{m.score >= m.prev ? `進步 ${m.score - m.prev}` : `退步 ${m.prev - m.score}`}</small>}</td><td>{next(m)}</td><td><button className="btn ghost small" onClick={() => go('/study/practice', unitsOf(m.s))}>練習</button></td></tr>)}</tbody></table></div></Card>
+    <Card title="學科建模" note="熟練度會隨時間淡掉，練習會補回來"><div className="scroll"><table className="model"><thead><tr><th>科目</th><th>熟練度</th><th>答對率</th><th>最近成績</th><th>建議</th><th /></tr></thead><tbody>{model.map(m => <tr key={m.s}><td><b>{m.s}</b><small>{m.n ? `${m.n} 題・${m.skills} 個題型` : '無紀錄'}</small></td><td><Meter v={m.eff} label={`${m.s}熟練度`} /><span className="n">{m.eff ?? '—'}</span></td><td className="n">{m.acc === null ? '—' : `${m.acc}%`}</td><td className="n">{m.score ?? '—'}{m.score !== null && m.prev !== null && <small>{m.score === m.prev ? '持平' : m.score > m.prev ? `進步 ${m.score - m.prev}` : `退步 ${m.prev - m.score}`}</small>}</td><td>{next(m)}</td><td><button className="btn ghost small" onClick={() => go('/study/practice', unitsOf(m.s))}>練習</button></td></tr>)}</tbody></table></div></Card>
   </div>
 }
 
