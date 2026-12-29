@@ -100,10 +100,10 @@ const CLIPS = [[0.108, 0.128, 0.062, 0.3], [0.113, 0.106, 0.058, 0.12]] as const
 export class Guide {
   root = new THREE.Group(); hips = new THREE.Group(); torso = new THREE.Group(); head: THREE.Object3D
   L: Arm; R: Arm
-  private fs: FaceState = { blink: 0, gx: 0, gy: 0, mouth: 0.55, smile: 1, brow: 0 }
+  private fs: FaceState = { blink: 0, gx: 0, gy: 0, mouth: 0, smile: 1, brow: 0 }
   private pose: Pose = POSES.idle; private lean = v(0, 0, 0); private tilt = v(0, 0, 0)
   private look = new THREE.Vector2(); private nextBlink = 1.5; private blinkT = 1; private t = 0
-  private lagV = v(0, 0, 0); private prevYaw = 0; private morph: { i: number[]; d: Record<string, number> }[] = []; private eyes: THREE.Object3D[]; private spine: THREE.Object3D; private hipB: THREE.Object3D
+  private laugh = 0; private laughUntil = 0; private lagV = v(0, 0, 0); private prevYaw = 0; private morph: { i: number[]; d: Record<string, number> }[] = []; private eyes: THREE.Object3D[]; private spine: THREE.Object3D; private hipB: THREE.Object3D
   /** 說話到什麼時間（嘴巴動） */
   talkUntil = 0
   /** 看向的世界座標；null＝看鏡頭 */
@@ -227,7 +227,7 @@ export class Guide {
     this.update(0.016); this.snap()
   }
 
-  setPose(name: keyof typeof POSES) { this.pose = POSES[name]; this.L.goal = this.pose.L; this.R.goal = this.pose.R }
+  setPose(name: keyof typeof POSES) { if (name === 'cheer' && this.pose !== POSES.cheer) this.laughUntil = this.t + 1.4; this.pose = POSES[name]; this.L.goal = this.pose.L; this.R.goal = this.pose.R }
   mood(m: Partial<Pick<FaceState, 'smile' | 'brow'>>) { Object.assign(this.fs, m) }
   say(sec: number) { this.talkUntil = this.t + sec }
   blink() { this.blinkT = 0 }
@@ -256,8 +256,9 @@ export class Guide {
     if (t > this.nextBlink && !quiet) { this.blinkT = 0; this.nextBlink = t + 2 + ((t * 7919) % 3) }
     this.blinkT += dt; f.blink = this.blinkT < 0.07 ? this.blinkT / 0.07 : this.blinkT < 0.12 ? 1 : this.blinkT < 0.2 ? 1 - (this.blinkT - 0.12) / 0.08 : 0
     const talk = t < this.talkUntil
-    f.mouth += ((talk ? 0.2 + 0.6 * Math.abs(Math.sin(t * 9.3) * Math.sin(t * 4.1 + 1)) : 0) - f.mouth) * Math.min(1, dt * 18)
-    const w: Record<string, number> = { blink: f.blink, fun: f.smile * 0.35, joy: f.smile * (talk ? 0.35 : 0.62), a: f.mouth * 0.55, browJoy: f.smile * 0.5, browUp: Math.max(0, f.brow) * 0.6, smileEye: 0 }
+    f.mouth += ((talk ? 0.05 + 0.75 * Math.abs(Math.sin(t * 9.3) * Math.sin(t * 4.1 + 1)) : 0) - f.mouth) * Math.min(1, dt * 18)
+    this.laugh += ((t < this.laughUntil ? 1 : 0) - this.laugh) * Math.min(1, dt * 8)
+    const w: Record<string, number> = { blink: f.blink, fun: f.smile * 0.62 * (1 - this.laugh) * (1 - f.mouth * 0.5), joy: this.laugh * 0.6, a: f.mouth * 0.7 * (1 - this.laugh * 0.6), browJoy: f.smile * 0.5, browUp: Math.max(0, f.brow) * 0.6, smileEye: 0 }
     for (const m of this.morph) for (const n in w) m.i[m.d[n]] = w[n]
     // 轉頭時頭髮慢半拍
     const vel = (this.head.rotation.y - this.prevYaw) / Math.max(dt, 0.001); this.prevYaw = this.head.rotation.y
