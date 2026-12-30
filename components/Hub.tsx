@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { HubScene } from './hub/scene'
 import { MENU } from '@/lib/menu'
 import { nextExam, stuckPoints, streak } from '@/lib/analysis'
+import MusicButton from './MusicButton'
 import Wipe, { markWipe } from './Wipe'
 import { getState } from '@/lib/store'
 import { daysTo } from '@/lib/date'
@@ -53,7 +54,7 @@ export default function Hub() {
   const back = useCallback(() => scene.current?.select(null), [])
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') back() }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [back])
 
-  if (flat) return <main className="flat"><div className="wrap"><div className="row between"><h1>K-BOOK</h1><button className="btn ghost" onClick={() => setFlat(false)}>開啟 3D 入口</button></div>
+  if (flat) return <main className="flat"><div className="wrap"><div className="row between"><h1>K-BOOK</h1><span className="row"><MusicButton level="hub" /><button className="btn ghost" onClick={() => setFlat(false)}>開啟 3D 入口</button></span></div>
     <div className="grid2">{MENU.map(m => <section key={m.id} className="card"><h2>{m.title}</h2><p className="note">{m.desc}</p><ul>{m.subs.map(s => <li key={s.href}><Link href={s.href}><b>{s.title}</b><span>{s.desc}</span></Link></li>)}</ul></section>)}</div></div></main>
 
   const m = sel !== null ? MENU[sel] : null
@@ -61,7 +62,7 @@ export default function Hub() {
   return <main className="hub">
     <h1 className="sr">K-BOOK 線上學習平台</h1>
     <div ref={box} className="stage" aria-hidden />
-    <div className="hubtop"><b>K-BOOK</b>{m && <button className="back" onClick={back}>返回主選單</button>}<button onClick={() => setFlat(true)}>一般選單</button></div>
+    <div className="hubtop"><b>K-BOOK</b>{m && <button className="back" onClick={back}>返回主選單</button>}<span className="end"><MusicButton level="hub" /><button onClick={() => setFlat(true)}>一般選單</button></span></div>
     <div ref={bub} className="bubble" data-on={on && !!line} data-ready={ready} aria-live="polite"><p>{line}</p>{!m && !hover && hi.to && ready && <button className="btn red small" onClick={() => scene.current?.select(hi.to!.main)}>{hi.to.label}</button>}</div>
     {/* 鍵盤與報讀軟體用的同步選單：聚焦時 3D 面板會跟著亮起 */}
     <nav className="sr" aria-label="主選單">{(m ? m.subs.map((s, j) => <button key={s.href} onFocus={() => scene.current?.setHover({ main: sel!, sub: j }, true)} onBlur={() => scene.current?.setHover(null)} onClick={() => scene.current?.go(j)}>{s.title}：{s.desc}</button>) : MENU.map((x, i) => <button key={x.id} onFocus={() => scene.current?.setHover({ main: i }, true)} onBlur={() => scene.current?.setHover(null)} onClick={() => scene.current?.select(i)}>{x.title}：{x.desc}</button>))}</nav>

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { findSub } from '@/lib/menu'
 import { Wait } from './ui'
+import MusicButton from './MusicButton'
 import Wipe, { takeWipe } from './Wipe'
 
 const pages: Record<string, ComponentType> = {
@@ -20,6 +21,7 @@ export default function Screen({ href }: { href: string }) {
     <header className="top"><div className="wrap">
       <Link href="/" className="home"><b>K-BOOK</b><span>回主選單</span></Link>
       <nav aria-label={menu.title}>{menu.subs.map(s => <Link key={s.href} href={s.href} aria-current={s.href === href ? 'page' : undefined}>{s.title}</Link>)}</nav>
+      <MusicButton level="page" />
     </div></header>
     <main className="wrap">
       <div className="lead"><div><h1>{sub.title}</h1><p className="say">{sub.desc}</p></div></div>

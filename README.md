@@ -30,6 +30,10 @@ npm run dev
 - **學員紀錄**：只存在瀏覽器 `localStorage`（`lib/store.ts`），可在「讀書習慣」頁備份與匯入。
 - **估算值**：PR 由平均與標準差推估；未公布的會考日期是預估，可在讀書計畫頁修改。
 
+## 背景音樂
+
+曲子是自己寫的（`scripts/song.ts`），`npm run music` 算成 `public/music/theme.mp3`，沒有外部素材。第一次點擊後開始播，右上角音符可開關並記住選擇；功能頁音量較小，切走分頁會暫停。
+
 ## 引導員模型
 
 `public/guide/kesho.glb` 以 pixiv VRoid 的 CC0 樣本模型為底改成，來源與授權見 `public/guide/LICENSE.txt`。

@@ -1,3 +1,4 @@
+import { SONG } from '../scripts/song'
 import { gloss } from '../lib/words'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -71,5 +72,12 @@ describe('小字典', () => {
   it('逐字對照：基本字、變化形、縮寫都查得到', () => {
     const g = Object.fromEntries(gloss("She stopped running because it wasn't hot").map(x => [x.w, x.z]))
     expect(g).toMatchObject({ She: '她', stopped: '停止', running: '跑', hot: '熱的', "wasn't": '不／沒有' })
+  })
+})
+
+describe('背景音樂', () => {
+  it('32 小節，每小節剛好八個八分音符，旋律都在好聽的音域', () => {
+    expect(SONG).toHaveLength(32)
+    for (const b of SONG) { expect(b.sum).toBe(8); expect(b.chord).toHaveLength(4); for (const n of b.tune) { expect(n.m).toBeGreaterThanOrEqual(69); expect(n.m).toBeLessThanOrEqual(83) } }
   })
 })

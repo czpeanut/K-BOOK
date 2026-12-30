@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { setDuck } from '@/lib/music'
 import { aiReady, askAi } from '@/lib/ai'
 import { gloss, lookup, POS } from '@/lib/words'
 import { loadShard, useCatalog, useLoad } from '@/lib/bank'
@@ -16,7 +17,7 @@ function Gate({ ready, what }: { ready: boolean | null; what: string }) {
   if (!ready) return <Card><p className="note">AI 還沒開通。管理員設定好金鑰後，會多出{what}。</p></Card>
   return <Card title="輸入 AI 通行碼"><form className="row" onSubmit={e => { e.preventDefault(); update(() => ({ code: v.trim() })) }}><Field label="通行碼" hint="向老師索取，只要輸入一次"><input type="password" autoComplete="off" value={v} onChange={e => setV(e.target.value)} /></Field><button className="btn navy" disabled={!v.trim()}>啟用</button></form></Card>
 }
-const speak = (t: string, lang: string) => { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = lang; u.rate = 0.9; speechSynthesis.speak(u) }
+const speak = (t: string, lang: string) => { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = lang; u.rate = 0.9; setDuck(true); u.onend = u.onerror = () => { if (!speechSynthesis.pending) setDuck(false) }; speechSynthesis.speak(u) }
 
 export function Translate() {
   const ai = useAi(), [t, setT] = useState(''), [r, setR] = useState<{ text?: string; error?: string }>({}), [busy, setBusy] = useState(false), zh = /[\u4e00-\u9fff]/.test(t), dict = lookup(t), words = zh ? [] : gloss(t), sent = words.length > 1

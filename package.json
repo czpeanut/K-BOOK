@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "bank": "node scripts/build-bank.mjs",
+    "music": "node scripts/build-music.mjs",
     "font": "python3 scripts/subset-font.py"
   },
   "dependencies": {
