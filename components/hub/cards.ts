@@ -69,9 +69,9 @@ const plateFace = (t: string, d: string, color: string, W: number, badge?: strin
   c.strokeStyle = PAPER; c.lineWidth = 7; for (const o of [24, 44]) { c.beginPath(); c.moveTo(212 - o, -4); c.lineTo(268 - o, 144); c.lineTo(212 - o, 292); c.stroke() }
   if (badge) { c.fillStyle = PAPER; c.textAlign = 'center'; c.font = `700 92px ${FONT}`; c.fillText(badge, 92, 176) }
   c.textAlign = 'left'; c.fillStyle = NAVY
-  let fs = 92; do { c.font = `700 ${fs}px ${FONT}`; fs -= 4 } while (c.measureText(t).width > W - 430)
+  let fs = 92; do { c.font = `700 ${fs}px ${FONT}`; fs -= 4 } while (fs > 24 && c.measureText(t).width > W - 430)
   c.fillText(t, 322, 136)
-  c.fillStyle = '#5d6480'; let f2 = 54; do { c.font = `500 ${f2}px ${BODY}`; f2 -= 2 } while (c.measureText(d).width > W - 440)
+  c.fillStyle = '#5d6480'; let f2 = 54; do { c.font = `500 ${f2}px ${BODY}`; f2 -= 2 } while (f2 > 20 && c.measureText(d).width > W - 440)
   c.fillText(d, 324, 220)
   c.fillStyle = color; c.beginPath(); c.moveTo(W - 98, 106); c.lineTo(W - 56, 144); c.lineTo(W - 98, 182); c.lineWidth = 14; c.strokeStyle = color; c.lineJoin = c.lineCap = 'round'; c.stroke()
   plaidStrip(c, 0, 272, W, 16)

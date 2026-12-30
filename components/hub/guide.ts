@@ -45,12 +45,14 @@ const collarTex = () => canvasTex(512, 128, c => {
 
 
 type Part = THREE.Mesh | THREE.SkinnedMesh
-let file: Promise<Awaited<ReturnType<GLTFLoader['loadAsync']>>> | null = null
-/** 先載好模型檔，之後 new Guide() 就能直接用 */
-export async function loadGuide() {
-  file ??= new GLTFLoader().loadAsync(`${(globalThis as { __KBASE?: string }).__KBASE ?? ''}/guide/kesho.glb`)
+let file: Promise<ArrayBuffer> | null = null
+/** 先下載模型檔（只下載一次） */
+export async function preload() {
+  file ??= fetch(`${(globalThis as { __KBASE?: string }).__KBASE ?? ''}/guide/kesho.glb`).then(r => { if (!r.ok) throw new Error('模型下載失敗'); return r.arrayBuffer() })
   try { return await file } catch (e) { file = null; throw e }
 }
+/** 每次進選單都重新解析一份：Guide 會改掉材質與骨架，離開時也會釋放，不能重複使用 */
+export const loadGuide = async () => new GLTFLoader().parseAsync(await preload(), '')
 type Gltf = Awaited<ReturnType<typeof loadGuide>>
 
 /** 彈簧：有一點過頭再回來，動作才有重量 */

@@ -45,7 +45,8 @@ export class HubScene {
     this.trees.forEach((t, i) => { t.group.position.set(...at[i]); t.group.rotation.y = i * 2; this.s.add(t.group) })
     { const h = new THREE.Shape(); h.moveTo(0, -0.02); h.bezierCurveTo(0.02, -0.008, 0.016, 0.018, 0.004, 0.02); h.lineTo(0, 0.014); h.lineTo(-0.004, 0.02); h.bezierCurveTo(-0.016, 0.018, -0.02, -0.008, 0, -0.02); this.leaf = new THREE.Mesh(new THREE.ShapeGeometry(h), new THREE.MeshBasicMaterial({ color: '#f59db6', side: THREE.DoubleSide })); this.leaf.visible = false; this.s.add(this.leaf) }
     this.guide.camera = this.cam
-    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize()
+    this.ro = new ResizeObserver(() => { if (el.clientWidth && el.clientHeight) this.resize() })   // 換頁移除畫布時尺寸會變 0，不能照這個大小重排
+    this.ro.observe(el); this.resize()
     const c = r.domElement
     c.addEventListener('pointermove', this.move); c.addEventListener('pointerleave', this.leave); c.addEventListener('click', this.click)
     this.last = performance.now(); this.raf = requestAnimationFrame(this.frame)
@@ -260,4 +261,4 @@ export class HubScene {
     this.r.dispose(); this.r.forceContextLoss(); this.r.domElement.remove()
   }
 }
-export const preload = loadGuide
+export { preload } from './guide'
