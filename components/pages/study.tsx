@@ -8,7 +8,7 @@ import { getState, useStore } from '@/lib/store'
 import { daysTo } from '@/lib/date'
 import Question, { type BankQ } from '../Question'
 import MathText from '../MathText'
-import { Card, Chips, Empty, nameOf, skillName, takeGo, UnitPicker, useGo, Wait } from '../ui'
+import { Card, Chips, Empty, nameOf, skillName, takeGo, UnitPicker, useGo, Wait, Petals } from '../ui'
 
 const STAGE: Record<Stage, [string, string]> = { target: ['靶向卷', '答對就變難，答錯就變簡單，找出你真正的程度'], forge: ['淬鍊', '每個答錯的題型，連對 2 題才算過關'], temper: ['再淬鍊', '混在一起再考一次，難度更高，八成以上才通過'] }
 const seen = () => new Set(getState().attempts.slice(-800).map(a => a.q))
@@ -44,7 +44,7 @@ export function Practice() {
   const steps = <ol className="stages">{(Object.keys(STAGE) as Stage[]).map((x, i) => { const at = ['target', 'forge', 'temper', 'done'].indexOf(r.stage); return <li key={x} data-s={i < at ? 'done' : i === at ? 'now' : ''}><b>{STAGE[x][0]}</b>{i === at && !gate && <span>{Math.min(r.progress.at, r.progress.of)}／{r.progress.of}{x === 'forge' ? ' 題型' : ''}</span>}</li> })}</ol>
   if (r.stage === 'done') {
     const x = r.result, day = report(st, 'day'), wk = report(st, 'week'), stuck = stuckPoints(st).slice(0, 3), top = [...wk.causes].filter(c => c.c !== '未標記').sort((a, b) => b.n - a.n)[0]
-    return <div className="stack">{steps}
+    return <div className="stack">{steps}{x.pass && <Petals />}
       <Card tone="navy" title={x.pass ? '通過再淬鍊！' : '這次先到這裡'}><p className="big">{x.pass ? `${r.missed.length ? `${r.missed.length} 個弱點都打通了，` : ''}最高答對難度 ${x.top}。` : x.left.length ? `還有 ${x.left.length} 個題型不穩：${x.left.map(nm).join('、')}` : '題目不足，換個範圍再挑戰。'}</p>
         <div className="stats"><div><span>靶向卷</span><b>{x.target.ok}<i>／{x.target.n}</i></b></div><div><span>淬鍊</span><b>{x.forge.n ? x.forge.ok : '免'}{x.forge.n > 0 && <i>／{x.forge.n}</i>}</b></div><div><span>再淬鍊</span><b>{x.temper.ok}<i>／{x.temper.n}</i></b></div></div></Card>
       <div className="grid2"><Card title="今日報告"><p>今天做了 <b>{day.cur.n}</b> 題，答對率 <b>{day.cur.acc ?? 0}%</b>，學習 <b>{day.cur.min}</b> 分鐘。{day.prev.n > 0 && day.cur.acc !== null && day.prev.acc !== null && `昨天是 ${day.prev.acc}%。`}</p><button className="btn ghost small" onClick={() => go('/insight/history')}>看完整歷程</button></Card>
@@ -84,7 +84,7 @@ export function Sweep() {
   return <div className="stack">
     <Card tone="navy" title={end ? (mine.length ? `還有 ${mine.length} 顆地雷` : '全部拆除！') : '點一格，拆一顆'} note={`拆除 ${ok}・踩到 ${mine.length}・剩 ${tiles.length - ok - mine.length}`}>
       <div className="mines">{tiles.map((t, i) => <button key={t.k} type="button" data-s={t.s} data-now={i === on} disabled={!!t.s || on !== null} onClick={() => open(i)}><b>{t.s === 'ok' ? '✿' : t.s === 'mine' ? '✕' : i + 1}</b><span>{t.s || i === on ? nm(t) : '未探測'}</span></button>)}</div>
-      {end && <><p className="big">{mine.length ? '這些題型考前一定要再看一次：' : '這個範圍很穩，放心去考吧！'}</p>{mine.length > 0 && <ul className="dots">{mine.map(t => <li key={t.k}><b>{nm(t)}</b>（{nameOf(cat.data, t.key)}）</li>)}</ul>}
+      {end && <>{!mine.length && <Petals />}<p className="big">{mine.length ? '這些題型考前一定要再看一次：' : '這個範圍很穩，放心去考吧！'}</p>{mine.length > 0 && <ul className="dots">{mine.map(t => <li key={t.k}><b>{nm(t)}</b>（{nameOf(cat.data, t.key)}）</li>)}</ul>}
         <div className="row">{mine.length > 0 && <button className="btn red" onClick={() => go('/study/practice', [...new Set(mine.map(t => t.key))])}>針對地雷練習</button>}<button className="btn ghost" onClick={start}>重新布雷</button><button className="btn ghost" onClick={() => setTiles([])}>換範圍</button></div></>}
     </Card>
     {on !== null && q.current && <Card><Question key={q.current.i} q={q.current} mode="sweep" limit={90} desc={desc.current[q.current.k]} skill={nm(tiles[on])} nextLabel="回到地雷區" onDone={r => { setTiles(tiles.map((t, i) => (i === on ? { ...t, s: r ? 'ok' : 'mine' } : t))); setOn(null); scrollTo({ top: 0 }) }} /></Card>}

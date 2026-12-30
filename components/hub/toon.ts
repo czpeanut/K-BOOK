@@ -12,6 +12,12 @@ export const shared = {
   uLight: { value: new THREE.Vector3(0.45, 0.75, 0.62).normalize() },
 }
 
+/** 像素凝聚：uAppear 是目前成形到的高度（公尺），以上的部分還沒出現；預設 9＝完整 */
+const APPEAR = /* glsl */`
+  uniform float uAppear; varying vec3 vP;
+  float edge() { vec3 g = floor(vP * 46.0); return uAppear - vP.y - fract(sin(dot(g, vec3(12.98, 78.23, 37.71))) * 43758.5) * 0.22; }
+`
+
 const SWAY = /* glsl */`
   float w = aSway * aSway;
   transformed += w * (uWind * (0.7 + 0.6 * sin(uTime * 1.6 + position.y * 9.0 + position.x * 14.0)) + uLag);
@@ -33,13 +39,13 @@ export function toon(o: ToonOpts = {}) {
       uMap: { value: o.map ?? null },
       uT: { value: o.threshold ?? 0.12 },
       uHatch: { value: o.hatch ?? 0.1 },
-      uRim: { value: o.rim ?? 0.12 },
+      uRim: { value: o.rim ?? 0.12 }, uAppear: { value: 9 },
     },
     defines: { ...(o.map ? { HAS_MAP: '' } : {}), ...(o.flat ? { UNLIT: '' } : {}), ...(o.alpha ? { ALPHA: '' } : {}) },
     vertexShader: /* glsl */`
       attribute vec3 aColor; attribute float aSway;
       uniform float uTime; uniform vec3 uWind; uniform vec3 uLag;
-      varying vec3 vN; varying vec3 vV; varying vec2 vUv2; varying vec3 vC;
+      varying vec3 vN; varying vec3 vV; varying vec2 vUv2; varying vec3 vC; varying vec3 vP;
       #include <common>
       #include <skinning_pars_vertex>
       #include <morphtarget_pars_vertex>
@@ -53,13 +59,14 @@ export function toon(o: ToonOpts = {}) {
         ${SWAY}
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
         vN = normalize(mat3(modelMatrix) * objectNormal); vV = normalize(cameraPosition - wp.xyz);
-        vUv2 = uv; vC = aColor;
+        vUv2 = uv; vC = aColor; vP = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uColor, uShade, uLight; uniform float uT, uHatch, uRim; uniform sampler2D uMap;
-      varying vec3 vN; varying vec3 vV; varying vec2 vUv2; varying vec3 vC;
+      varying vec3 vN; varying vec3 vV; varying vec2 vUv2; varying vec3 vC; ${APPEAR}
       void main() {
+        float ap = edge(); if (ap < 0.0) discard;
         vec3 base = uColor * vC;
         #ifdef HAS_MAP
           base *= texture2D(uMap, vUv2).rgb;
@@ -79,6 +86,7 @@ export function toon(o: ToonOpts = {}) {
           float rim = pow(1.0 - max(dot(n, vV), 0.0), 3.0) * uRim * smoothstep(-0.2, 0.6, nl);
           gl_FragColor = vec4(mix(dark, base, lit) + rim, 1.0);
         #endif
+        gl_FragColor.rgb = mix(vec3(1.0, 0.80, 0.86), gl_FragColor.rgb, smoothstep(0.0, 0.10, ap));
       }`,
   })
 }
@@ -86,10 +94,10 @@ export function toon(o: ToonOpts = {}) {
 export function outline(color: THREE.ColorRepresentation = '#3b2b33', width = 0.0024) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    uniforms: { ...shared, uColor: { value: new THREE.Color(color) }, uW: { value: width } },
+    uniforms: { ...shared, uColor: { value: new THREE.Color(color) }, uW: { value: width }, uAppear: { value: 9 } },
     vertexShader: /* glsl */`
       attribute float aSway;
-      uniform float uTime, uW; uniform vec3 uWind; uniform vec3 uLag;
+      uniform float uTime, uW; uniform vec3 uWind; uniform vec3 uLag; varying vec3 vP;
       #include <common>
       #include <skinning_pars_vertex>
       #include <morphtarget_pars_vertex>
@@ -101,11 +109,12 @@ export function outline(color: THREE.ColorRepresentation = '#3b2b33', width = 0.
         #include <skinnormal_vertex>
         #include <skinning_vertex>
         ${SWAY}
+        vP = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vec4 mv = modelViewMatrix * vec4(transformed, 1.0);
         mv.xyz += normalize(normalMatrix * objectNormal) * uW * clamp(-mv.z / 3.2, 0.45, 1.6);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0); }`,
+    fragmentShader: `uniform vec3 uColor; ${APPEAR} void main(){ if (edge() < 0.06) discard; gl_FragColor = vec4(uColor, 1.0); }`,
   })
 }
 

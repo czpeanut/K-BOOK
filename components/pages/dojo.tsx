@@ -4,7 +4,7 @@ import { check, LEVELS, sheet, type Sum } from '@/lib/kumon'
 import { WORDS, type Word } from '@/lib/words'
 import { update, useStore } from '@/lib/store'
 import { clock } from '@/lib/date'
-import { Card, Chips, Empty } from '../ui'
+import { Card, Chips, Empty, Petals } from '../ui'
 import MathText from '../MathText'
 
 export function Kumon() {
@@ -23,7 +23,7 @@ export function Kumon() {
     <div className="pad">{[...'789456123', '0', ...(L.keys ?? ''), '⌫', '✓'].map(k => <button key={k} type="button" data-go={k === '✓'} aria-label={k === '✓' ? '送出' : k === '⌫' ? '刪除' : k} onClick={() => press.current(k)}>{k === '✓' ? '送出' : k}</button>)}</div></Card>
   const ok = res.filter(x => x.ok).length, up = ok >= 9 && sec <= L.sec, done = sum.length > 0
   return <div className="stack">
-    {done && <Card tone="navy" title={up ? (lv + 1 < LEVELS.length ? `過關！第 ${lv + 2} 級解鎖` : '全部級別完成！') : '再練一張'}><p className="big">答對 {ok}／10，用時 {clock(sec)}。{up ? '又快又準！' : ok < 9 ? '先求全對，再求快。' : `差 ${sec - L.sec} 秒就達標。`}</p>
+    {done && up && <Petals />}{done && <Card tone="navy" title={up ? (lv + 1 < LEVELS.length ? `過關！第 ${lv + 2} 級解鎖` : '全部級別完成！') : '再練一張'}><p className="big">答對 {ok}／10，用時 {clock(sec)}。{up ? '又快又準！' : ok < 9 ? '先求全對，再求快。' : `差 ${sec - L.sec} 秒就達標。`}</p>
       {ok < 10 && <ul className="wrong">{sum.map((x, j) => !res[j].ok && <li key={j}><MathText>{`$${x.q}$`}</MathText><span>你寫 {res[j].a}，答案是 <b><MathText>{`$${x.a}$`}</MathText></b></span></li>)}</ul>}
       <div className="row"><button className="btn red" onClick={() => start(up ? Math.min(LEVELS.length - 1, lv + 1) : lv)}>{up && lv + 1 < LEVELS.length ? '挑戰下一級' : '再來一張'}</button></div></Card>}
     <Card title="選擇級別" note="10 題對 9 題，並在標準時間內完成就升級"><ol className="ladder">{LEVELS.map((x, j) => { const best = s.kumon.logs.filter(l => l.lv === j && l.ok >= 9).sort((a, b) => a.sec - b.sec)[0], open = j <= s.kumon.lv; return <li key={x.name} data-s={j < s.kumon.lv ? 'done' : j === s.kumon.lv ? 'now' : 'lock'}><button type="button" disabled={!open} onClick={() => start(j)}><b>{j + 1}</b><span>{x.name}<small>{open ? `標準 ${clock(x.sec)}${best ? `・最佳 ${clock(best.sec)}` : ''}` : '通過前一級解鎖'}</small></span></button></li> })}</ol>

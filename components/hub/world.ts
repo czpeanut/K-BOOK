@@ -26,9 +26,9 @@ export function sky() {
 
 export function floor() {
   const m = new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime, uPulse: { value: 10 }, uCenter: { value: new THREE.Vector2() } },
+    uniforms: { uTime: shared.uTime, uOpen: { value: 40 }, uPulse: { value: 10 }, uPAt: { value: new THREE.Vector2() }, uCenter: { value: new THREE.Vector2() } },
     vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: `uniform float uTime, uPulse; uniform vec2 uCenter; varying vec3 w; ${NOISE}
+    fragmentShader: `uniform float uTime, uPulse, uOpen; uniform vec2 uCenter, uPAt; varying vec3 w; ${NOISE}
       float line(vec2 q, float t){ vec2 d = abs(fract(q-.5)-.5)/fwidth(q); return 1.-min(min(d.x,d.y)/t,1.); }
       void main(){
         vec2 q = w.xz; float r = length(q-uCenter), far = smoothstep(2., 13., length(q));
@@ -37,10 +37,13 @@ export function floor() {
         c = mix(c, vec3(.98,.76,.81), on*.75*(1.-far));
         c = mix(c, vec3(.42,.55,.75), line(q*2.,1.1)*.32*(1.-far));
         c = mix(c, vec3(.25,.35,.60), line(q*.5,1.4)*.30*(1.-far));
-        float ring = smoothstep(.05,.0,abs(r-uPulse*2.6))*smoothstep(1.4,.0,uPulse);
+        float ring = smoothstep(.05,.0,abs(length(q-uPAt)-uPulse*2.6))*smoothstep(1.4,.0,uPulse);
         float base = smoothstep(.012,.0,abs(r-.46)) + .6*smoothstep(.008,.0,abs(r-.52))*step(.5,fract(atan(q.y-uCenter.y,q.x-uCenter.x)*4.+uTime*.15));
         c = mix(c, vec3(.79,.2,.25), clamp(ring+base*.75,0.,1.)*.8);
-        c *= 1. - .22*smoothstep(.34,.0,r);
+        c *= 1. - .22*smoothstep(.34,.0,r)*smoothstep(1.,2.,uOpen);
+        // 開場：世界從腳下一格一格鋪開，前緣的格子先亮再定色
+        float cr = length((cell+.5)*.5-uCenter) + tw*.7, e = uOpen - cr;
+        c = mix(vec3(.93,.945,.965), mix(vec3(.98,.72,.79), c, smoothstep(.0,1.1,e)), step(0.,e));
         gl_FragColor = vec4(c,1.);
       }`,
   })
@@ -130,4 +133,31 @@ export class Portal {
     this.open += (this.goal - this.open) * (1 - Math.exp(-dt * 7)); this.g.scale.setScalar(Math.max(0.0001, this.open)); this.g.visible = this.open > 0.01
     this.rings.forEach((r, i) => { r.rotation.z += dt * [0.5, -0.9, 0.3][i] })
   }
+}
+
+const CUBE = 'mat3 rx(float a){ float c=cos(a), s=sin(a); return mat3(1.,0.,0.,0.,c,s,0.,-s,c)*mat3(c,0.,-s,0.,1.,0.,s,0.,c); }'
+const COLS = 'vec3 col(float k){ return k<.35 ? vec3(.98,.76,.81) : k<.55 ? vec3(1.) : k<.72 ? vec3(.79,.2,.25) : k<.88 ? vec3(.36,.5,.72) : vec3(.95,.78,.47); }'
+const cubes = (n: number, size: number, uniforms: Record<string, THREE.IUniform>, body: string) => {
+  const g = new THREE.InstancedBufferGeometry().copy(new THREE.BoxGeometry(size, size, size) as unknown as THREE.InstancedBufferGeometry); g.instanceCount = n
+  g.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: n * 4 }, () => Math.random())), 4))
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms,
+    vertexShader: `attribute vec4 seed; varying vec3 c; ${CUBE} ${COLS} ${Object.keys(uniforms).map(k => `uniform float ${k};`).join('')}
+      void main(){ vec3 o; float s; float a; ${body} vec3 nn = rx(a)*normal; c = col(seed.w)*(.82+.18*step(.2,nn.y+nn.z*.6)); gl_Position = projectionMatrix*modelViewMatrix*vec4(rx(a)*position*s+o,1.); }`,
+    fragmentShader: 'varying vec3 c; void main(){ gl_FragColor = vec4(c,1.); }' }))
+  m.frustumCulled = false; m.visible = false; return m
+}
+
+/** 方塊噴發：卡片到位、選取、跳躍落地時用 */
+export class Burst {
+  mesh: THREE.Mesh; private u = { uT: { value: 9 }, uSize: { value: 1 } }
+  constructor() { this.mesh = cubes(46, 0.026, this.u, `vec3 d = normalize(seed.xyz-.5)*(.25+.75*seed.w); float e = 1.-exp(-4.2*uT); o = d*uSize*e; o.y += .16*uSize*uT*3. - 1.1*uT*uT*uSize; s = max(0.,1.-uT/(.55+.5*seed.x))*(.5+seed.y); a = seed.z*6.28+uT*7.*(seed.x-.3);`) }
+  fire(p: THREE.Vector3, size = 0.5) { this.mesh.position.copy(p); this.u.uT.value = 0; this.u.uSize.value = size; this.mesh.visible = true }
+  update(dt: number) { if (!this.mesh.visible) return; this.u.uT.value += dt; if (this.u.uT.value > 1.1) this.mesh.visible = false }
+}
+
+/** 角色成形：方塊從四周盤旋飛進來，補到身體的那個高度 */
+export class Gather {
+  mesh: THREE.Mesh; private u = { uA: { value: 0 } }
+  constructor() { this.mesh = cubes(240, 0.034, this.u, `float y = seed.x*1.62, k = clamp((uA-y+.62)/.62,0.,1.), i = 1.-k; float th = seed.y*6.28+i*i*3.6, R = mix(.09+.05*seed.z, 1.0+seed.z*.5, i*i); o = vec3(cos(th)*R, y+i*(seed.w-.35)*.7, sin(th)*R*.8); s = sin(3.1416*pow(k,.6))*(.5+.7*seed.z); a = th*2.+i*5.;`) }
+  set(a: number) { this.u.uA.value = a; this.mesh.visible = a > -0.6 && a < 1.8 }
 }

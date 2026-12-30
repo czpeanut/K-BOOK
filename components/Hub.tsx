@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { HubScene } from './hub/scene'
 import { MENU } from '@/lib/menu'
 import { nextExam, stuckPoints, streak } from '@/lib/analysis'
+import Wipe, { markWipe } from './Wipe'
 import { getState } from '@/lib/store'
 import { daysTo } from '@/lib/date'
 
@@ -20,22 +21,24 @@ function greet(): { say: string; to?: { main: number; label: string } } {
 
 export default function Hub() {
   const box = useRef<HTMLDivElement>(null), bub = useRef<HTMLDivElement>(null), scene = useRef<HubScene | null>(null), router = useRouter()
-  const [sel, setSel] = useState<number | null>(null), [hover, setHover] = useState<{ main: number; sub?: number } | null>(null), [ready, setReady] = useState(false), [flat, setFlat] = useState(false), [hi, setHi] = useState<ReturnType<typeof greet>>({ say: '' })
+  const [sel, setSel] = useState<number | null>(null), [hover, setHover] = useState<{ main: number; sub?: number } | null>(null), [ready, setReady] = useState(false), [on, setOn] = useState(false), [wipe, setWipe] = useState(false), [flat, setFlat] = useState(false), [hi, setHi] = useState<ReturnType<typeof greet>>({ say: '' })
 
   useEffect(() => {
     if (flat) return
     let dead = false, s: HubScene | null = null, quick = false
     try { quick = !!sessionStorage.getItem('kbook.seen'); sessionStorage.setItem('kbook.seen', '1') } catch { /* 沒有也沒關係 */ }
-    setHi(greet()); setReady(false); setSel(null)
+    setHi(greet()); setReady(false); setOn(false); setSel(null)
     ;(async () => {
       const [hub] = await Promise.all([import('./hub/scene').then(async m => { await m.preload(); return m }).catch(() => null), Promise.race([document.fonts.load('700 40px KDisplay', '設').catch(() => null), new Promise(r => setTimeout(r, 2500))])])
       if (dead || !box.current) return
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches
       if (!hub) return setFlat(true)   // 模型載入失敗：改用一般選單
       try {
         const made = await hub.createHub(box.current, {
-          onSelect: setSel, onHover: setHover, onReady: () => setReady(true), onGo: h => router.push(h),
+          onSelect: setSel, onHover: setHover, onReady: () => setReady(true), onStart: () => setOn(true),
+          onGo: h => { if (still) return router.push(h); setWipe(true); markWipe(); setTimeout(() => router.push(h), 430) },
           onAnchor: (x, y) => { const b = bub.current, el = box.current; if (!b || !el) return; const W = el.clientWidth, w = b.offsetWidth, h = b.offsetHeight; const left = Math.max(12, Math.min(W - w - 12, x - w * 0.3)); b.style.transform = `translate(${left}px, ${Math.max(60, y - h - 14)}px)`; b.style.setProperty('--tail', `${Math.max(18, Math.min(w - 30, x - left))}px`) },
-        }, { quick, still: matchMedia('(prefers-reduced-motion: reduce)').matches })
+        }, { quick, still })
         if (dead) made.dispose(); else s = scene.current = made
       } catch { setFlat(true) }   // 沒有 WebGL：改用一般選單
     })()
@@ -54,10 +57,11 @@ export default function Hub() {
     <h1 className="sr">K-BOOK 線上學習平台</h1>
     <div ref={box} className="stage" aria-hidden />
     <div className="hubtop"><b>K-BOOK</b><button onClick={() => setFlat(true)}>一般選單</button></div>
-    <div ref={bub} className="bubble" data-on={!!line} aria-live="polite"><p>{line}</p>{!m && !hover && hi.to && ready && <button className="btn red small" onClick={() => scene.current?.select(hi.to!.main)}>{hi.to.label}</button>}</div>
+    <div ref={bub} className="bubble" data-on={on && !!line} aria-live="polite"><p>{line}</p>{!m && !hover && hi.to && ready && <button className="btn red small" onClick={() => scene.current?.select(hi.to!.main)}>{hi.to.label}</button>}</div>
     {m && <button className="btn navy backbtn" onClick={back}>返回主選單</button>}
     {/* 鍵盤與報讀軟體用的同步選單：聚焦時 3D 面板會跟著亮起 */}
     <nav className="sr" aria-label="主選單">{(m ? m.subs.map((s, j) => <button key={s.href} onFocus={() => scene.current?.setHover({ main: sel!, sub: j }, true)} onBlur={() => scene.current?.setHover(null)} onClick={() => scene.current?.go(j)}>{s.title}：{s.desc}</button>) : MENU.map((x, i) => <button key={x.id} onFocus={() => scene.current?.setHover({ main: i }, true)} onBlur={() => scene.current?.setHover(null)} onClick={() => scene.current?.select(i)}>{x.title}：{x.desc}</button>))}</nav>
-    {!ready && <p className="boot" role="status">正在打開數位空間…</p>}
+    {wipe && <Wipe dir="in" />}
+    {!on && <p className="boot" role="status">正在打開數位空間…</p>}
   </main>
 }

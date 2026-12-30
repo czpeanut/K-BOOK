@@ -1,3 +1,4 @@
+import { gloss } from '../lib/words'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Run, type Item } from '@/lib/adaptive'
@@ -63,5 +64,12 @@ describe('備份與題庫', () => {
       for (const q of (JSON.parse(readFileSync(`public/bank/${SLUG[s]}-${b}.json`, 'utf8')) as Shard).questions) { n++; ids.add(q.i); if (!q.c || !q.s || q.o.length < 2 || q.o.some(o => !o) || !(q.a >= 0 && q.a < q.o.length) || !units.has(q.u)) bad.push(q.i) }
     }
     expect(bad).toEqual([]); expect(n).toBe(c.total); expect(ids.size).toBeGreaterThan(40000)
+  })
+})
+
+describe('小字典', () => {
+  it('逐字對照：基本字、變化形、縮寫都查得到', () => {
+    const g = Object.fromEntries(gloss("She stopped running because it wasn't hot").map(x => [x.w, x.z]))
+    expect(g).toMatchObject({ She: '她', stopped: '停止', running: '跑', hot: '熱的', "wasn't": '不／沒有' })
   })
 })

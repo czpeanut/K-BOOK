@@ -51,3 +51,6 @@ export function UnitPicker({ grade, value, onChange, subject, lock }: { grade: n
     {!units.length && <p className="note">這一冊沒有可用的題目。</p>}
   </div>
 }
+
+/** 過關時落下的花瓣 */
+export const Petals = () => <div className="fall" aria-hidden>{Array.from({ length: 34 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i * 53) % 900}ms`, ['--x' as string]: `${((i * 71) % 160) - 80}px`, ['--r' as string]: `${200 + (i * 97) % 500}deg` }} />)}</div>

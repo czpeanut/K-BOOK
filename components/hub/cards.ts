@@ -10,13 +10,14 @@ const HASH = 'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 
 /** 面板材質：uReveal 0→1 由像素方塊拼出來；uHot 為滑過時的亮邊 */
 function panelMat(map: THREE.Texture | null, color: string, w: number, h: number) {
   return new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uColor: { value: new THREE.Color(color) }, uReveal: { value: 0 }, uHot: { value: 0 }, uDim: { value: 0 }, uS: { value: new THREE.Vector2(w, h) }, uLight: shared.uLight },
+    uniforms: { uMap: { value: map }, uColor: { value: new THREE.Color(color) }, uReveal: { value: 0 }, uHot: { value: 0 }, uDim: { value: 0 }, uGl: { value: 9 }, uS: { value: new THREE.Vector2(w, h) }, uLight: shared.uLight },
     vertexShader: 'uniform vec2 uS; varying vec2 q; varying vec2 u; varying vec3 n; void main(){ u = uv; q = position.xy + uS*.5; n = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor, uLight; uniform vec2 uS; uniform float uReveal, uHot, uDim; varying vec2 q; varying vec2 u; varying vec3 n; ${HASH}
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor, uLight; uniform vec2 uS; uniform float uReveal, uHot, uDim, uGl; varying vec2 q; varying vec2 u; varying vec3 n; ${HASH}
       void main(){ vec2 g = floor(q/.034); float t = hash(g)*.55 + (1.-q.x/uS.x)*.45; if (t > uReveal*1.2) discard;
         vec3 c = ${map ? 'texture2D(uMap,u).rgb' : 'uColor*mix(.78,1.,smoothstep(-.1,.5,dot(n,uLight)))'};
         c = mix(vec3(.98,.76,.81), c, smoothstep(0.,.12,uReveal*1.2-t));
         c = mix(c, c*vec3(1.05,1.03,1.02)+.02, uHot); c = mix(c, vec3(.80,.88,.95), uDim*.45);
+        c += vec3(1.,.97,.95)*.5*smoothstep(.055,.0,abs(q.x+q.y*.45-uGl)) + .22*smoothstep(.012,.0,abs(q.x+q.y*.45-uGl-.085));
         gl_FragColor = vec4(c,1.); }`,
   })
 }
@@ -81,6 +82,9 @@ export class Panel {
   g = new THREE.Group(); hit: THREE.Mesh
   pos = v(0, 0, 0); rot = v(0, 0, 0); scale = 1; reveal = 0; dim = 0; hot = 0
   icon?: THREE.Group
+  /** 滑鼠在卡片上的位置（-0.5～0.5），卡片會往那邊傾 */
+  tx = 0; ty = 0
+  private vp = v(0, 0, 0); private vr = v(0, 0, 0); private vs = 0; private gl = 9; private beat = 0
   private mats: THREE.ShaderMaterial[]; private line: THREE.Mesh
   constructor(public w: number, public h: number, tex: THREE.Texture, side: string) {
     const [b, f] = box(w, h, 0.035, 0.035)
@@ -88,15 +92,26 @@ export class Panel {
     this.line = new THREE.Mesh(fin(b.clone()), outline('#1d2745', 0.005)); this.line.visible = false
     this.hit = new THREE.Mesh(b, this.mats[0]); this.g.add(this.hit, new THREE.Mesh(f, this.mats[1]), this.line); this.g.visible = false
   }
-  place(p: THREE.Vector3) { this.g.position.copy(p) }
+  place(p: THREE.Vector3) { this.g.position.copy(p); this.vp.set(0, 0, 0) }
+  /** 從 p 旋轉著飛出來 */
+  launch(p: THREE.Vector3, spin: number, vel: THREE.Vector3, size = 0.12) { this.place(p); this.vp.copy(vel); this.g.rotation.set(0.35, spin, spin * 0.08); this.vr.set(0, 0, 0); this.g.scale.setScalar(size); this.vs = 0; this.reveal = 1; this.shine(-0.5) }
+  /** 掃過一道反光 */
+  shine(delay = 0) { this.gl = delay }
   update(dt: number, t: number) {
     const k = 1 - Math.exp(-dt * 6.5), g = this.g, z = this.hot * 0.1
-    g.position.lerp(v(this.pos.x, this.pos.y + this.hot * 0.025 + Math.sin(t * 1.3 + this.pos.x * 4 + this.pos.y * 5) * 0.006, this.pos.z + z), k)
-    g.rotation.x += (this.rot.x - g.rotation.x) * k; g.rotation.y += (this.rot.y * (1 - this.hot * 0.6) - g.rotation.y) * k; g.rotation.z += (this.rot.z - g.rotation.z) * k
-    g.scale.setScalar(g.scale.x + (this.scale * (1 + this.hot * 0.035) - g.scale.x) * k)
-    for (const m of this.mats) { const u = m.uniforms; u.uReveal.value += (this.reveal - u.uReveal.value) * (1 - Math.exp(-dt * 4.2)); u.uHot.value += (this.hot - u.uHot.value) * k; u.uDim.value += (this.dim - u.uDim.value) * k }
+    // 彈簧：會衝過頭一點再彈回來
+    const n = Math.ceil(dt / 0.02), h = dt / n, ph = this.pos.x * 4 + this.pos.y * 5
+    const goal = v(this.pos.x, this.pos.y + this.hot * 0.025 + Math.sin(t * 1.3 + ph) * 0.006, this.pos.z + z)
+    const gr = v(this.rot.x - this.ty * this.hot * 0.22, this.rot.y * (1 - this.hot * 0.6) + this.tx * this.hot * 0.34 + Math.sin(t * 0.9 + ph) * 0.018 * (1 - this.hot), this.rot.z + Math.sin(t * 0.75 + ph) * 0.006), gs = this.scale * (1 + this.hot * 0.035)
+    for (let i = 0; i < n; i++) {
+      this.vp.addScaledVector(goal.clone().sub(g.position), 78 * h).multiplyScalar(1 - 11.5 * h); g.position.addScaledVector(this.vp, h)
+      const r = v(g.rotation.x, g.rotation.y, g.rotation.z); this.vr.addScaledVector(gr.clone().sub(r), 62 * h).multiplyScalar(1 - 9.5 * h); r.addScaledVector(this.vr, h); g.rotation.set(r.x, r.y, r.z)
+      this.vs = (this.vs + (gs - g.scale.x) * 95 * h) * (1 - 13 * h); g.scale.setScalar(Math.max(0.01, g.scale.x + this.vs * h))
+    }
+    this.gl += dt * (this.w + this.h * 0.45 + 0.3) * 1.35
+    for (const m of this.mats) { const u = m.uniforms; u.uReveal.value += (this.reveal - u.uReveal.value) * (1 - Math.exp(-dt * 4.2)); u.uHot.value += (this.hot - u.uHot.value) * k; u.uDim.value += (this.dim - u.uDim.value) * k; u.uGl.value = this.gl }
     const r = this.mats[0].uniforms.uReveal.value; g.visible = r > 0.02; this.line.visible = r > 0.93
-    if (this.icon) { this.icon.rotation.y = Math.sin(t * 0.9 + this.w * 9) * 0.35 + this.hot * Math.sin(t * 3) * 0.4; const s = Math.max(0.0001, Math.min(1, r * 1.4 - 0.4)) * (1 + this.hot * 0.14); this.icon.scale.setScalar(s) }
+    if (this.icon) { this.icon.rotation.y = Math.sin(t * 0.9 + ph) * 0.3 * (1 - this.hot * 0.6); this.beat += dt * (0.35 + this.hot * 1.4); (this.icon.userData.anim as (t: number, hot: number) => void)?.(this.beat, this.hot); const s = Math.max(0.0001, Math.min(1, r * 1.4 - 0.4)) * (1 + this.hot * 0.14); this.icon.scale.setScalar(s) }
   }
   dispose() { this.g.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const m = o.material as THREE.ShaderMaterial; m.uniforms?.uMap?.value?.dispose?.(); m.dispose() } }) }
 }
@@ -104,33 +119,40 @@ export class Panel {
 /** 卡片上方浮著的小物件，也是一件件建模的 */
 function icon(id: string) {
   const g = new THREE.Group(), l = outline('#2a2536', 0.0035)
-  const add = (geo: THREE.BufferGeometry, color: string, x = 0, y = 0, z = 0, r?: [number, number, number]) => { fin(geo); if (r) geo.rotateX(r[0]).rotateY(r[1]).rotateZ(r[2]); geo.translate(x, y, z); g.add(new THREE.Mesh(geo, toon({ color, rim: 0.3 })), new THREE.Mesh(geo, l)) }
+  let anim: (t: number, hot: number) => void = () => {}
+  const add = (geo: THREE.BufferGeometry, color: string, x = 0, y = 0, z = 0, r?: [number, number, number]) => { fin(geo); if (r) geo.rotateX(r[0]).rotateY(r[1]).rotateZ(r[2]); geo.translate(x, y, z); const p = new THREE.Group(); p.add(new THREE.Mesh(geo, toon({ color, rim: 0.3, side: THREE.DoubleSide })), new THREE.Mesh(geo, l)); g.add(p); return p }
   const B = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d), C = (r: number, h: number, n = 20) => new THREE.CylinderGeometry(r, r, h, n), H = Math.PI / 2
   if (id === 'setup') {
     const s = new THREE.Shape(), T = 8
     for (let i = 0; i < T * 4; i++) { const a = (i / (T * 4)) * Math.PI * 2, r = i % 4 < 2 ? 0.095 : 0.072; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r) }
     const h = new THREE.Path(); h.absarc(0, 0, 0.034, 0, Math.PI * 2, true); s.holes.push(h)
-    const e = new THREE.ExtrudeGeometry(s, { depth: 0.032, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 2 }); e.translate(0, 0, -0.016); add(e, '#8fb4de')
+    const e = new THREE.ExtrudeGeometry(s, { depth: 0.032, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 2 }); e.translate(0, 0, -0.016); const gear = add(e, '#8fb4de'); anim = t => { gear.rotation.z = -t * 1.1 }   // 齒輪轉
   } else if (id === 'insight') {
-    [['#f3b6c4', 0.06], ['#f1c878', 0.1], ['#8cc7a8', 0.155]].forEach(([c, h], i) => add(B(0.045, h as number, 0.045), c as string, (i - 1) * 0.062, -0.075 + (h as number) / 2))
+    const bars = [['#f3b6c4', 0.06], ['#f1c878', 0.1], ['#8cc7a8', 0.155]].map(([c, h], i) => add(B(0.045, h as number, 0.045), c as string, (i - 1) * 0.062, -0.075 + (h as number) / 2))
     add(B(0.21, 0.014, 0.08), '#fff6e6', 0, -0.083)
+    anim = (t, hot) => bars.forEach((b, i) => { const s = 1 + (0.08 + hot * 0.3) * Math.sin(t * 3.2 - i * 0.9) - hot * 0.12; b.scale.y = s; b.position.y = -0.075 * (1 - s) })   // 長條起伏
   } else if (id === 'study') {
+    const sides: THREE.Group[] = []
     for (const s of [-1, 1]) {
       const rows = (o: number) => Array.from({ length: 2 }, (_, i) => Array.from({ length: 10 }, (_, j) => { const t = j / 9; return v(s * t * 0.115, (i ? -0.075 : 0.075) + o * 0, 0.022 * Math.sin(t * Math.PI * 0.9) + o - t * 0.004) }))
       const top = rows(0.012), bot = rows(-0.012)
-      add(grid([bot[0], top[0], top[1], bot[1], bot[0]], { flip: s < 0 }), '#fffdf6')
-      const cover = rows(-0.02), c2 = rows(-0.03); add(grid([c2[0], cover[0], cover[1], c2[1], c2[0]].map(r => r.map(p => p.clone().multiply(v(1.07, 1.07, 1)))), { flip: s < 0 }), '#c93340')
+      const a = add(grid([bot[0], top[0], top[1], bot[1], bot[0]], { flip: s < 0 }), '#fffdf6')
+      const cover = rows(-0.02), c2 = rows(-0.03), b = add(grid([c2[0], cover[0], cover[1], c2[1], c2[0]].map(r => r.map(p => p.clone().multiply(v(1.07, 1.07, 1)))), { flip: s < 0 }), '#c93340'); sides.push(a, b)
     }
+    // 翻頁
+    const leaf = grid(Array.from({ length: 2 }, (_, i) => Array.from({ length: 6 }, (_, j) => v(j / 5 * 0.108, i ? -0.07 : 0.07, 0.016 + 0.012 * Math.sin(j / 5 * Math.PI))))), page = add(leaf, '#eef3fb')
+    anim = (t, hot) => { const f = 0.1 + 0.08 * Math.sin(t * 2.2); sides.forEach((p, i) => { p.rotation.y = (i < 2 ? 1 : -1) * f }); const u = (t * 0.7) % 1, e = u * u * (3 - 2 * u); page.visible = hot > 0.02 || u < 0.6; page.rotation.y = -f - e * (Math.PI - f * 2) }
     add(B(0.012, 0.09, 0.006), '#f1c878', 0.03, -0.055, 0.04)
   } else if (id === 'tools') {
     add(B(0.13, 0.175, 0.028), '#f1c878'); add(B(0.1, 0.038, 0.01), '#cfe6d6', 0, 0.054, 0.017)
-    for (let i = 0; i < 9; i++) add(B(0.024, 0.02, 0.014), i === 8 ? '#c93340' : '#fffaf0', ((i % 3) - 1) * 0.036, 0.012 - Math.floor(i / 3) * 0.033, 0.018)
+    const keys = Array.from({ length: 9 }, (_, i) => add(B(0.024, 0.02, 0.014), i === 8 ? '#c93340' : '#fffaf0', ((i % 3) - 1) * 0.036, 0.012 - Math.floor(i / 3) * 0.033, 0.018))
+    anim = (t, hot) => { const n = Math.floor(t * 4) * 5 % 9, w = Math.sin(((t * 4) % 1) * Math.PI); keys.forEach((k, i) => { k.position.z = i === n ? -0.008 * w * (0.5 + hot) : 0 }) }   // 按鍵一顆顆按
   } else {
     add(C(0.013, 0.2), '#9aa0b4', 0, 0, 0, [0, 0, H])
     for (const s of [-1, 1]) { add(C(0.062, 0.028, 26), '#a986c4', s * 0.07, 0, 0, [0, 0, H]); add(C(0.044, 0.022, 26), '#c9aede', s * 0.098, 0, 0, [0, 0, H]) }
-    g.rotation.z = 0.35
+    anim = (t, hot) => { const u = Math.sin(t * 2.6); g.rotation.z = 0.35 + 0.16 * u; g.position.y = (0.006 + hot * 0.02) * u }   // 舉啞鈴
   }
-  const w = new THREE.Group(); w.add(g); return w
+  const w = new THREE.Group(); w.add(g); w.userData.anim = anim; return w
 }
 
 export function mainPanel(m: Menu, tall: boolean) {

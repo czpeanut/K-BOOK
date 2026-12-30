@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { findSub } from '@/lib/menu'
 import { Wait } from './ui'
+import Wipe, { takeWipe } from './Wipe'
 
 const pages: Record<string, ComponentType> = {
   '/setup/habits': lazy(() => import('./pages/setup').then(m => ({ default: m.Habits }))), '/setup/scores': lazy(() => import('./pages/setup').then(m => ({ default: m.Scores }))), '/setup/exam': lazy(() => import('./pages/setup').then(m => ({ default: m.ExamSetup }))),
@@ -13,9 +14,9 @@ const pages: Record<string, ComponentType> = {
 }
 
 export default function Screen({ href }: { href: string }) {
-  const [on, set] = useState(false); useEffect(() => set(true), [])   // 資料都在瀏覽器裡，掛載後才畫
+  const [on, set] = useState(false), [wipe, setWipe] = useState(false); useEffect(() => { set(true); if (!takeWipe()) return; setWipe(true); const t = setTimeout(() => setWipe(false), 900); return () => clearTimeout(t) }, [])   // 資料都在瀏覽器裡，掛載後才畫
   const { menu, sub } = findSub(href)!, P = pages[href]
-  return <div className="screen">
+  return <div className="screen">{wipe && <Wipe dir="out" />}
     <header className="top"><div className="wrap">
       <Link href="/" className="home"><b>K-BOOK</b><span>回主選單</span></Link>
       <nav aria-label={menu.title}>{menu.subs.map(s => <Link key={s.href} href={s.href} aria-current={s.href === href ? 'page' : undefined}>{s.title}</Link>)}</nav>

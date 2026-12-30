@@ -23,6 +23,10 @@ export const POSES: Record<string, Pose> = {
   point: { L: { at: [0.3, 0.06, 0.22], pole: [0.4, -1, -0.3], rot: [-0.1, 0.3, 0.1], curl: 1.5, index: 0.02, thumb: 0.6 }, R: STRAP_R, lean: [0.02, 0.1, -0.04], head: [0, 0, -0.04] },
   wave: { L: { at: [0.16, 0.17, 0.1], pole: [1, -0.6, -0.1], rot: [0, 0, 0.12], curl: 0.12, index: 0.05, thumb: 0.05 }, R: STRAP_R, lean: [0, 0, 0.03], head: [0, 0, 0.1] },
   think: { L: { at: [-0.02, -0.02, 0.17], pole: [0.8, -1, -0.1], rot: [-0.4, -0.3, 0.1], curl: 1.4, index: 0.5, thumb: 0.5 }, R: { at: [0.13, -0.2, 0.2], pole: [-0.9, -0.7, 0], rot: [0, 0.4, 1.2], curl: 0.5, index: 0.4, thumb: 0.3 }, lean: [0, 0, 0], head: [0.08, -0.12, 0.1] },
+  // 沒事時的小動作
+  hair: { L: { at: [0.095, 0.1, 0.05], pole: [1, -0.8, 0], rot: [0, 0.9, 0.12], curl: 0.5, index: 0.3, thumb: 0.3 }, R: STRAP_R, lean: [0, 0.04, 0.03], head: [0.05, 0.1, -0.12] },
+  petal: { L: { at: [0.12, -0.09, 0.27], pole: [0.6, -1, -0.2], rot: [1.45, 3.0, 0.1], curl: 0.3, index: 0.18, thumb: 0.2 }, R: STRAP_R, lean: [0.04, 0.05, 0], head: [0.06, 0, 0.08] },
+  beckon: { L: { at: [0.17, 0.05, 0.22], pole: [0.8, -1, -0.2], rot: [0.1, 0.1, 0.15], curl: 0.4, index: 0.3, thumb: 0.2 }, R: STRAP_R, lean: [0.05, 0.04, 0], head: [0, 0, 0.12] },
   cheer: { L: { at: [0.13, 0.12, 0.17], pole: [1, -1, 0], rot: [0, 0.6, 0], curl: 1.5, index: 1.5, thumb: 0.8 }, R: { at: [-0.13, 0.12, 0.17], pole: [-1, -1, 0], rot: [0, -0.6, 0], curl: 1.5, index: 1.5, thumb: 0.8 }, lean: [-0.05, 0, 0], head: [-0.06, 0, 0.06] },
 }
 
@@ -51,9 +55,34 @@ export async function loadGuide() {
 }
 type Gltf = Awaited<ReturnType<typeof loadGuide>>
 
+/** 彈簧：有一點過頭再回來，動作才有重量 */
+const spring = (x: number, vel: number, goal: number, dt: number, w: number, z: number) => { const a = -w * w * (x - goal) - 2 * z * w * vel, nv = vel + a * dt; return [x + nv * dt, nv] as const }
+type Extra = { at: V3; rot: V3; curl: number }
+const extra = (): Extra => ({ at: [0, 0, 0], rot: [0, 0, 0], curl: 0 })
+
+/** 腿的 IK：腳踝釘在地上，骨盆怎麼動膝蓋都會自己彎 */
+class Leg {
+  private b: THREE.Object3D[]; private H: THREE.Vector3; private A: THREE.Vector3; private r1: THREE.Vector3; private r2: THREE.Vector3; private l1: number; private l2: number
+  constructor(bone: (n: string) => THREE.Object3D, p: string, private hips0: THREE.Vector3) {
+    this.b = ['UpperLeg', 'LowerLeg', 'Foot'].map(n => bone(p + n)); const w = this.b.map(b => b.getWorldPosition(v(0, 0, 0)))
+    this.H = w[0].clone().sub(hips0); this.A = w[2]; this.r1 = w[1].clone().sub(w[0]); this.r2 = w[2].clone().sub(w[1]); this.l1 = this.r1.length(); this.l2 = this.r2.length(); this.r1.normalize(); this.r2.normalize()
+  }
+  /** off：腳離原位多遠；pitch：腳尖上下 */
+  update(hip: THREE.Object3D, off: V3, pitch: number) {
+    const inv = hip.quaternion.clone().invert(), S = this.H.clone().applyQuaternion(hip.quaternion).add(hip.position)
+    const d = this.A.clone().add(v(...off)).sub(S).applyQuaternion(inv), D = Math.min(d.length(), (this.l1 + this.l2) * 0.9995); d.normalize()
+    const f = v(0, 0, 1); f.addScaledVector(d, -f.dot(d)).normalize()
+    const ca = (this.l1 ** 2 + D * D - this.l2 ** 2) / (2 * this.l1 * D), sa = Math.sqrt(Math.max(0, 1 - ca * ca))
+    const E = d.clone().multiplyScalar(this.l1 * ca).addScaledVector(f, this.l1 * sa), W = d.multiplyScalar(D).sub(E).normalize(); E.normalize()
+    const qa = new THREE.Quaternion().setFromUnitVectors(this.r1, E), qb = new THREE.Quaternion().setFromUnitVectors(this.r2, W)
+    this.b[0].quaternion.copy(qa); this.b[1].quaternion.copy(qa.clone().invert().multiply(qb))
+    this.b[2].quaternion.copy(hip.quaternion.clone().multiply(qb).invert()).multiply(new THREE.Quaternion().setFromAxisAngle(v(1, 0, 0), pitch))
+  }
+}
+
 /** 兩段骨 IK：骨架的手臂在 T 字姿勢沿 ±x，動作資料用「手臂垂下」的座標，R0 負責換算 */
 class Arm {
-  cur: Hand; goal: Hand; private R0: THREE.Quaternion; private Ri: THREE.Quaternion; private f: THREE.Object3D[][]; private b: THREE.Object3D[]; hand: THREE.Object3D
+  cur: Hand; goal: Hand; add = extra(); private vel = new Float32Array(12); private R0: THREE.Quaternion; private Ri: THREE.Quaternion; private f: THREE.Object3D[][]; private b: THREE.Object3D[]; hand: THREE.Object3D
   constructor(public s: number, bone: (n: string) => THREE.Object3D, start: Hand) {
     const p = s > 0 ? 'L_' : 'R_'
     this.cur = structuredClone(start); this.goal = start
@@ -61,10 +90,14 @@ class Arm {
     this.b = ['UpperArm', 'LowerArm', 'Hand'].map(n => bone(p + n)); this.hand = this.b[2]
     this.f = ['Index', 'Middle', 'Ring', 'Little', 'Thumb'].map(n => [1, 2, 3].map(i => bone(`${p}${n}${i}`)))
   }
-  update(k: number) {
-    const c = this.cur, g = this.goal, mix = (a: V3, b: V3) => { for (let i = 0; i < 3; i++) a[i] += (b[i] - a[i]) * k }
-    mix(c.at, g.at); mix(c.pole, g.pole); mix(c.rot, g.rot)
-    c.curl += (g.curl - c.curl) * k; c.index += (g.index - c.index) * k; c.thumb += (g.thumb - c.thumb) * k
+  update(dt: number) {
+    const c0 = this.cur, g = this.goal, e = this.add, V = this.vel, n = Math.ceil(dt / 0.02), h = dt / n
+    for (let s = 0; s < n; s++) {
+      let i = 0; const go = (x: number, to: number, w: number, z: number) => { const r = spring(x, V[i], to, h, w, z); V[i++] = r[1]; return r[0] }
+      for (const [a, b, w, z] of [[c0.at, g.at, 10.5, 0.7], [c0.pole, g.pole, 9, 1], [c0.rot, g.rot, 9, 0.62]] as const) for (let k = 0; k < 3; k++) a[k] = go(a[k], b[k], w, z)
+      c0.curl = go(c0.curl, g.curl, 13, 0.8); c0.index = go(c0.index, g.index, 13, 0.8); c0.thumb = go(c0.thumb, g.thumb, 13, 0.9)
+    }
+    const c = { at: c0.at.map((x, i) => x + e.at[i]) as V3, pole: c0.pole, rot: c0.rot.map((x, i) => x + e.rot[i]) as V3, curl: Math.max(0, c0.curl + e.curl), index: Math.max(0, c0.index + e.curl), thumb: Math.max(0, c0.thumb) }
     const t = v(...c.at), d = Math.min(t.length(), (UP + FORE) * 0.985); t.normalize()
     const pole = v(...c.pole), X = t.clone().cross(pole).normalize()
     if (X.x < 0 && Math.abs(c.pole[2]) > 0.95) X.negate()
@@ -98,12 +131,15 @@ function weld(g: THREE.BufferGeometry) {
 const CLIPS = [[0.108, 0.128, 0.062, 0.3], [0.113, 0.106, 0.058, 0.12]] as const
 
 export class Guide {
-  root = new THREE.Group(); hips = new THREE.Group(); torso = new THREE.Group(); head: THREE.Object3D
+  private sc: THREE.Object3D; root = new THREE.Group(); hips = new THREE.Group(); torso = new THREE.Group(); head: THREE.Object3D
   L: Arm; R: Arm
   private fs: FaceState = { blink: 0, gx: 0, gy: 0, mouth: 0, smile: 1, brow: 0 }
   private pose: Pose = POSES.idle; private lean = v(0, 0, 0); private tilt = v(0, 0, 0)
   private look = new THREE.Vector2(); private nextBlink = 1.5; private blinkT = 1; private t = 0
   private laugh = 0; private laughUntil = 0; private lagV = v(0, 0, 0); private prevYaw = 0; private morph: { i: number[]; d: Record<string, number> }[] = []; private eyes: THREE.Object3D[]; private spine: THREE.Object3D; private hipB: THREE.Object3D
+  /** 成形到多高（公尺）；9＝完整 */
+  appear = { value: 9 }
+  private legs: Leg[]; private name = 'idle'; private since = 0; private tugAt = -9; private hip0: THREE.Vector3; private hipX = 0; private hipV = 0; private bodyY = 0; private sac = new THREE.Vector2(); private nextSac = 1
   /** 說話到什麼時間（嘴巴動） */
   talkUntil = 0
   /** 看向的世界座標；null＝看鏡頭 */
@@ -114,7 +150,7 @@ export class Guide {
     const line = outline(), thin = outline('#9a5a4c', 0.0013), hairLine = outline('#22171a', 0.0018)
     const sc = gltf.scene, bone = (n: string) => { const b = sc.getObjectByName(n); if (!b) throw new Error(`模型缺少骨頭 ${n}`); return b }
     this.root.add(sc); this.hipB = bone('C_Hips'); this.spine = bone('C_Spine'); this.head = bone('C_Head'); this.eyes = [bone('L_FaceEye'), bone('R_FaceEye')]
-    sc.updateMatrixWorld(true)
+    sc.updateMatrixWorld(true); this.sc = sc; this.hip0 = this.hipB.position.clone(); { const w = this.hipB.getWorldPosition(v(0, 0, 0)); this.legs = ['L_', 'R_'].map(p => new Leg(bone, p, w)) }
     // 衣服掛在骨頭上：裙子跟骨盆、上半身跟脊椎
     const hang = (g: THREE.Group, b: THREE.Object3D, y: number) => { const w = b.getWorldPosition(v(0, 0, 0)); g.position.set(-w.x, y - w.y, -w.z); b.add(g) }
     hang(this.hips, this.hipB, 0); hang(this.torso, this.spine, TORSO_Y)
@@ -224,45 +260,71 @@ export class Guide {
     // 兩支髮夾（角色左側）
     const clip = toon({ color: '#fff6ea', shade: '#c8b6cc', rim: 0.4 })
     for (const [x, y, z, r] of CLIPS) { const g = fin(new THREE.CapsuleGeometry(0.0034, 0.034, 6, 10)); g.rotateZ(Math.PI / 2 + r); g.rotateY(1.0); g.translate(x, y, z); this.head.add(new THREE.Mesh(g, clip), new THREE.Mesh(g, hairLine)) }
+    this.root.traverse(o => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.uniforms?.uAppear) m.uniforms.uAppear = this.appear })
     this.update(0.016); this.snap()
   }
 
-  setPose(name: keyof typeof POSES) { if (name === 'cheer' && this.pose !== POSES.cheer) this.laughUntil = this.t + 1.4; this.pose = POSES[name]; this.L.goal = this.pose.L; this.R.goal = this.pose.R }
+  setPose(name: keyof typeof POSES) { if (name === 'cheer' && this.pose !== POSES.cheer) this.laughUntil = this.t + 1.4; if (name !== this.name) { this.name = name; this.since = this.t } this.pose = POSES[name]; this.L.goal = this.pose.L; this.R.goal = this.pose.R }
   mood(m: Partial<Pick<FaceState, 'smile' | 'brow'>>) { Object.assign(this.fs, m) }
   say(sec: number) { this.talkUntil = this.t + sec }
+  /** 拉一把：手往前抓、再往回收（每拉一張卡片叫一次） */
+  tug() { this.tugAt = this.t }
   blink() { this.blinkT = 0 }
   snap() { for (let i = 0; i < 60; i++) this.update(0.05, true) }
   /** 左手指尖的世界座標（拉出面板的光絲從這裡出發） */
   handPos(out = new THREE.Vector3()) { return this.L.hand.localToWorld(out.set(0.08, -0.01, 0.01)) }
 
   update(dt: number, quiet = false) {
-    this.t += dt; const t = this.t, f = this.fs, k = 1 - Math.exp(-dt * 7)
-    this.L.update(k); this.R.update(k)
-    const p = this.pose
+    this.t += dt; const t = this.t, f = this.fs, k = 1 - Math.exp(-dt * 7), age = t - this.since, S = Math.sin
+    const p = this.pose, L = this.L.add = extra(), R = this.R.add = extra(), ease = Math.min(1, age * 3)
+    // ── 各姿勢自己的動作 ──
+    let hx = 0.013 * S(t * 0.62), hy = -0.004 - 0.002 * (1 + S(t * 1.9)), roll = 0, nod = 0, sway = 0, jump = 0, tuck = 0
+    if (this.name === 'wave') { const w = S(age * 8.5) * ease; L.rot[2] = -0.42 * w; L.at[0] = 0.028 * w; sway = 0.045 * S(age * 4.25); hx += 0.012 * S(age * 4.25); nod = 0.16 * Math.exp(-((age - 0.35) ** 2) * 30) }
+    else if (this.name === 'beckon') { const w = (0.5 - 0.5 * Math.cos(age * 7)) * ease; L.curl = 0.95 * w; L.rot[0] = -0.35 * w; nod = 0.05 * w }
+    else if (this.name === 'present') { L.at[0] = 0.02 * S(t * 0.9); L.at[1] = 0.012 * S(t * 1.3); L.rot[2] = 0.08 * S(t * 0.9 + 1) }
+    else if (this.name === 'point') { const w = Math.exp(-age * 5) * S(age * 16); L.at[2] = 0.035 * w; L.at[1] = 0.006 * S(t * 2); L.rot[0] = -0.1 * w }
+    else if (this.name === 'hair') { const w = S(age * 5) * ease; L.at[1] = -0.022 * w; L.at[2] = 0.012 * w; L.curl = 0.12 * w }
+    else if (this.name === 'petal') { L.at[1] = 0.012 * S(t * 1.7) }
+    else if (this.name === 'reach') { L.at[1] = 0.012 * S(age * 11) * ease; L.curl = 0.1 * S(age * 11); hx += 0.02 }
+    else if (this.name === 'cheer') {
+      // 蹲 → 跳 → 落地緩衝
+      const u = (age - 0.13) / 0.4
+      if (age < 0.13) hy -= 0.05 * S(age / 0.13 * Math.PI / 2); else if (u < 1) { jump = 0.42 * u * (1 - u); tuck = S(u * Math.PI); hy -= 0.05 * Math.max(0, 1 - u * 5) } else hy -= 0.045 * Math.exp(-(age - 0.53) * 8) * Math.max(0, S((age - 0.53) * 10 + 0.6))
+      const up = 0.05 * tuck; L.at[1] = R.at[1] = up; nod = -0.08 * tuck
+    }
+    const tg = t - this.tugAt; if (tg < 0.34) { const w = S(tg / 0.34 * Math.PI); L.at[0] += 0.15 * w; L.at[1] += 0.07 * w; L.at[2] += 0.06 * w; L.curl -= 1.1 * w; sway += -0.05 * w; hx += 0.012 * w; hy -= 0.008 * w }
+    // 重心：骨盆左右移，另一側的膝蓋自然放鬆
+    { const r = spring(this.hipX, this.hipV, hx, Math.min(dt, 0.05), 8, 0.9); this.hipX = r[0]; this.hipV = r[1] }
+    roll = -this.hipX * 1.6
+    this.hipB.position.set(this.hip0.x + this.hipX, this.hip0.y + hy - Math.abs(this.hipX) * 0.12, this.hip0.z); this.hipB.rotation.set(0, this.lean.y * 0.25, roll)
+    const vy = (jump - this.bodyY) / Math.max(dt, 0.001); this.bodyY = jump; this.sc.position.y = jump
+    this.legs.forEach((l, i) => l.update(this.hipB, [0, tuck * (i ? 0.035 : 0.05), -tuck * (i ? 0.02 : 0.06)], tuck * 0.55))
+    this.L.update(dt); this.R.update(dt)
     this.lean.lerp(v(...p.lean), k * 0.8); this.tilt.lerp(v(...p.head), k * 0.8)
     const br = Math.sin(t * 1.9)
-    this.spine.rotation.set(this.lean.x + br * 0.006, this.lean.y, this.lean.z + Math.sin(t * 0.8) * 0.008)
+    this.spine.rotation.set(this.lean.x + br * 0.008 + nod * 0.5, this.lean.y * 0.75, this.lean.z + S(t * 0.8) * 0.008 - roll * 1.5 + sway)
     this.root.updateWorldMatrix(true, false)
+    const talk = t < this.talkUntil
     // 視線：頭先轉一部分，剩下交給眼睛
     const from = this.head.getWorldPosition(v(0, 0, 0)); from.y += 0.07
     const to = this.target ?? this.camera?.position ?? v(0, 1.4, 4)
     const d = to.clone().sub(from).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion()).invert()), C = THREE.MathUtils.clamp
     const yaw = C(Math.atan2(d.x, d.z), -0.8, 0.8), pit = C(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.35, 0.35)
     this.look.lerp(new THREE.Vector2(yaw, pit), k * 0.75)
-    this.head.rotation.set(this.look.y * 0.6 + this.tilt.x + Math.sin(t * 1.1) * 0.01 - this.spine.rotation.x * 0.5, this.look.x * 0.62 - this.spine.rotation.y, this.tilt.z + Math.sin(t * 0.7) * 0.012)
-    const ex = C((pit - this.look.y * 0.6) * 0.35, -0.08, 0.08), ey = C((yaw - this.look.x * 0.62) * 0.4, -0.14, 0.14)
+    this.head.rotation.set(this.look.y * 0.6 + this.tilt.x + nod + S(t * 1.1) * 0.01 - this.spine.rotation.x * 0.5, this.look.x * 0.62 - this.spine.rotation.y, this.tilt.z + S(t * 0.7) * 0.012 - sway * 0.8 + (talk ? S(t * 3.1) * 0.02 : 0))
+    if (t > this.nextSac && !quiet) { const a = (t * 7919) % 6.28; this.sac.set(Math.cos(a) * 0.035, S(a) * 0.02).multiplyScalar(this.target ? 0.3 : 1); this.nextSac = t + 0.5 + ((t * 3571) % 2) }
+    const ex = this.sac.y + C((pit - this.look.y * 0.6) * 0.35, -0.08, 0.08), ey = this.sac.x + C((yaw - this.look.x * 0.62) * 0.4, -0.14, 0.14)
     for (const e of this.eyes) e.rotation.set(ex, ey, 0)
     // 眨眼、說話、笑
-    if (t > this.nextBlink && !quiet) { this.blinkT = 0; this.nextBlink = t + 2 + ((t * 7919) % 3) }
+    if (t > this.nextBlink && !quiet) { this.blinkT = 0; this.nextBlink = t + ((t * 131) % 1 < 0.22 ? 0.28 : 2 + ((t * 7919) % 3)) }
     this.blinkT += dt; f.blink = this.blinkT < 0.07 ? this.blinkT / 0.07 : this.blinkT < 0.12 ? 1 : this.blinkT < 0.2 ? 1 - (this.blinkT - 0.12) / 0.08 : 0
-    const talk = t < this.talkUntil
     f.mouth += ((talk ? 0.05 + 0.75 * Math.abs(Math.sin(t * 9.3) * Math.sin(t * 4.1 + 1)) : 0) - f.mouth) * Math.min(1, dt * 18)
     this.laugh += ((t < this.laughUntil ? 1 : 0) - this.laugh) * Math.min(1, dt * 8)
     const w: Record<string, number> = { blink: f.blink, fun: f.smile * 0.5 * (1 - this.laugh) * (1 - f.mouth * 0.5), joy: this.laugh * 0.5, a: f.mouth * 0.6 * (1 - this.laugh * 0.6), browJoy: f.smile * 0.5, browUp: Math.max(0, f.brow) * 0.6, smileEye: 0 }
     for (const m of this.morph) for (const n in w) m.i[m.d[n]] = w[n]
     // 轉頭時頭髮慢半拍
     const vel = (this.head.rotation.y - this.prevYaw) / Math.max(dt, 0.001); this.prevYaw = this.head.rotation.y
-    this.lagV.lerp(v(C(-vel * 0.03, -0.05, 0.05), 0, 0), Math.min(1, dt * 6))
+    this.lagV.lerp(v(C(-vel * 0.03, -0.05, 0.05), C(-vy * 0.03, -0.04, 0.04), 0), Math.min(1, dt * 6))
     shared.uLag.value.copy(this.lagV)
   }
 }
