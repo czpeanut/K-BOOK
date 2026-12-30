@@ -1,4 +1,4 @@
-kesho.glb（引導員「可書」）的臉、手、腿、袖子、頭髮與骨架，改自 pixiv VRoid Project 的樣本模型：
+kesho.glb（入口引導員）的臉、手、腿、袖子、頭髮與骨架，改自 pixiv VRoid Project 的樣本模型：
 - AvatarSample_E（β Ver AvatarSample_2）、HairSample_Female，授權 CC0 1.0
 - 授權說明：https://vroid.pixiv.help/hc/en-us/articles/4402614652569
 - 下載來源：https://opengameart.org/content/vroid-studio-cc0-models

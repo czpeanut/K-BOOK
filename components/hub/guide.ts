@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { canvasTex, outline, shared, toon } from './toon'
 import { fin, grid, ring, spline, table, tube, v, type Node, type V3 } from './geo'
 
-// 引導員「可書」。臉、手、腿、頭髮與骨架來自 public/guide/kesho.glb（底子是 VRoid Project 的 CC0 樣本，由 scripts/build-guide.py 改成人設圖的樣子）；
+// 入口的引導員。臉、手、腿、頭髮與骨架來自 public/guide/kesho.glb（底子是 VRoid Project 的 CC0 樣本，由 scripts/build-guide.py 改成人設圖的樣子）；
 // 水手領、紅領巾、針織外套、格紋百褶裙、側背書包在這裡逐件建模，掛在同一副骨架上。
 // 單位公尺，腳底 y=0，面向 +z；角色的左手邊是 +x（畫面右側）。
 const TORSO_Y = 0.97, UP = 0.206, FORE = 0.199
@@ -17,12 +17,10 @@ const REST_L: Hand = { at: [0.075, -0.385, 0.035], pole: [0.25, 0, -1], rot: [0,
 const STRAP_R: Hand = { at: [0.012, -0.118, 0.176], pole: [-0.8, -1, -0.2], rot: [-0.35, 0.5, 0.35], curl: 1.35, index: 1.3, thumb: 0.8 }
 export const POSES: Record<string, Pose> = {
   idle: { L: REST_L, R: STRAP_R, lean: [0, 0, 0], head: [0, 0, 0.03] },
-  reach: { L: { at: [0.27, 0.05, 0.27], pole: [0.5, -1, -0.2], rot: [-0.3, 0.2, 0.5], curl: 0.2, index: 0.05, thumb: 0.1 }, R: STRAP_R, lean: [0.05, 0.12, -0.05], head: [0, 0.1, -0.05] },
-  pull: { L: { at: [0.1, -0.05, 0.2], pole: [0.9, -0.7, -0.5], rot: [-0.2, -0.3, 0.2], curl: 1.45, index: 1.35, thumb: 0.8 }, R: STRAP_R, lean: [-0.04, -0.16, 0.06], head: [0, 0.1, 0.06] },
   present: { L: { at: [0.25, -0.1, 0.21], pole: [0.35, -1, -0.3], rot: [0.3, -1.3, 0.25], curl: 0.22, index: 0.08, thumb: 0.1 }, R: STRAP_R, lean: [0, 0.06, -0.03], head: [0, 0, -0.06] },
   point: { L: { at: [0.3, 0.06, 0.22], pole: [0.4, -1, -0.3], rot: [-0.1, 0.3, 0.1], curl: 1.5, index: 0.02, thumb: 0.6 }, R: STRAP_R, lean: [0.02, 0.1, -0.04], head: [0, 0, -0.04] },
   wave: { L: { at: [0.16, 0.17, 0.1], pole: [1, -0.6, -0.1], rot: [0, 0, 0.12], curl: 0.12, index: 0.05, thumb: 0.05 }, R: STRAP_R, lean: [0, 0, 0.03], head: [0, 0, 0.1] },
-  think: { L: { at: [-0.02, -0.02, 0.17], pole: [0.8, -1, -0.1], rot: [-0.4, -0.3, 0.1], curl: 1.4, index: 0.5, thumb: 0.5 }, R: { at: [0.13, -0.2, 0.2], pole: [-0.9, -0.7, 0], rot: [0, 0.4, 1.2], curl: 0.5, index: 0.4, thumb: 0.3 }, lean: [0, 0, 0], head: [0.08, -0.12, 0.1] },
+  sweep: { L: { at: [-0.03, -0.2, 0.25], pole: [0.7, -1, -0.25], rot: [0.2, -0.3, -1.1], curl: 0.35, index: 0.2, thumb: 0.1 }, R: STRAP_R, lean: [0.03, -0.26, 0.05], head: [0, 0, 0] },
   // 沒事時的小動作
   hair: { L: { at: [0.095, 0.1, 0.05], pole: [1, -0.8, 0], rot: [0, 0.9, 0.12], curl: 0.5, index: 0.3, thumb: 0.3 }, R: STRAP_R, lean: [0, 0.04, 0.03], head: [0.05, 0.1, -0.12] },
   petal: { L: { at: [0.12, -0.09, 0.27], pole: [0.6, -1, -0.2], rot: [1.45, 3.0, 0.1], curl: 0.3, index: 0.18, thumb: 0.2 }, R: STRAP_R, lean: [0.04, 0.05, 0], head: [0.06, 0, 0.08] },
@@ -90,6 +88,7 @@ class Arm {
     this.b = ['UpperArm', 'LowerArm', 'Hand'].map(n => bone(p + n)); this.hand = this.b[2]
     this.f = ['Index', 'Middle', 'Ring', 'Little', 'Thumb'].map(n => [1, 2, 3].map(i => bone(`${p}${n}${i}`)))
   }
+  shoulder() { return this.b[0].getWorldPosition(v(0, 0, 0)) }
   update(dt: number) {
     const c0 = this.cur, g = this.goal, e = this.add, V = this.vel, n = Math.ceil(dt / 0.02), h = dt / n
     for (let s = 0; s < n; s++) {
@@ -139,7 +138,7 @@ export class Guide {
   private laugh = 0; private laughUntil = 0; private lagV = v(0, 0, 0); private prevYaw = 0; private morph: { i: number[]; d: Record<string, number> }[] = []; private eyes: THREE.Object3D[]; private spine: THREE.Object3D; private hipB: THREE.Object3D
   /** 成形到多高（公尺）；9＝完整 */
   appear = { value: 9 }
-  private legs: Leg[]; private name = 'idle'; private since = 0; private tugAt = -9; private hip0: THREE.Vector3; private hipX = 0; private hipV = 0; private bodyY = 0; private sac = new THREE.Vector2(); private nextSac = 1
+  private legs: Leg[]; private name = 'idle'; private since = 0; private sw = { wind: 0.3, dur: 0.6, drop: 0 }; private hip0: THREE.Vector3; private hipX = 0; private hipV = 0; private bodyY = 0; private sac = new THREE.Vector2(); private nextSac = 1
   /** 說話到什麼時間（嘴巴動） */
   talkUntil = 0
   /** 看向的世界座標；null＝看鏡頭 */
@@ -267,11 +266,12 @@ export class Guide {
   setPose(name: keyof typeof POSES) { if (name === 'cheer' && this.pose !== POSES.cheer) this.laughUntil = this.t + 1.4; if (name !== this.name) { this.name = name; this.since = this.t } this.pose = POSES[name]; this.L.goal = this.pose.L; this.R.goal = this.pose.R }
   mood(m: Partial<Pick<FaceState, 'smile' | 'brow'>>) { Object.assign(this.fs, m) }
   say(sec: number) { this.talkUntil = this.t + sec }
-  /** 拉一把：手往前抓、再往回收（每拉一張卡片叫一次） */
-  tug() { this.tugAt = this.t }
+  /** 揮開全息畫面：先收到胸前，再攤掌往外掃一道弧。wind＝蓄勢秒數、dur＝掃過秒數、drop＝收尾往下帶多少 */
+  sweep(wind: number, dur: number, drop = 0) { this.setPose('sweep'); this.since = this.t; this.sw = { wind, dur, drop } }
   blink() { this.blinkT = 0 }
   snap() { for (let i = 0; i < 60; i++) this.update(0.05, true) }
   /** 左手指尖的世界座標（拉出面板的光絲從這裡出發） */
+  shoulder() { return this.L.shoulder() }
   handPos(out = new THREE.Vector3()) { return this.L.hand.localToWorld(out.set(0.08, -0.01, 0.01)) }
 
   update(dt: number, quiet = false) {
@@ -285,14 +285,18 @@ export class Guide {
     else if (this.name === 'point') { const w = Math.exp(-age * 5) * S(age * 16); L.at[2] = 0.035 * w; L.at[1] = 0.006 * S(t * 2); L.rot[0] = -0.1 * w }
     else if (this.name === 'hair') { const w = S(age * 5) * ease; L.at[1] = -0.022 * w; L.at[2] = 0.012 * w; L.curl = 0.12 * w }
     else if (this.name === 'petal') { L.at[1] = 0.012 * S(t * 1.7) }
-    else if (this.name === 'reach') { L.at[1] = 0.012 * S(age * 11) * ease; L.curl = 0.1 * S(age * 11); hx += 0.02 }
+    else if (this.name === 'sweep') {
+      const { wind, dur, drop } = this.sw, x = Math.max(0, Math.min(1, (age - wind) / dur)), u = x * x * (3 - 2 * x), q = 1 - u, g = this.pose.L
+      const arc = (a: number, b: number, c: number) => q * q * a + 2 * u * q * b + u * u * c
+      g.at = [arc(-0.03, 0.14, 0.36), arc(-0.2, -0.02, 0.06 - drop), arc(0.25, 0.44, 0.12)]; g.rot = [arc(0.2, -0.1, 0), arc(-0.3, 0.1, 0.5), arc(-1.1, -0.9, -0.75)]; g.curl = arc(0.4, 0.05, 0.12); g.index = g.curl * 0.6
+      this.pose.lean = [0.03 + 0.03 * S(u * 3.14), -0.26 + 0.5 * u, 0.05 - 0.11 * u]; hx += -0.018 + 0.04 * u; hy -= 0.008 * S(u * 3.14)
+    }
     else if (this.name === 'cheer') {
       // 蹲 → 跳 → 落地緩衝
       const u = (age - 0.13) / 0.4
       if (age < 0.13) hy -= 0.05 * S(age / 0.13 * Math.PI / 2); else if (u < 1) { jump = 0.42 * u * (1 - u); tuck = S(u * Math.PI); hy -= 0.05 * Math.max(0, 1 - u * 5) } else hy -= 0.045 * Math.exp(-(age - 0.53) * 8) * Math.max(0, S((age - 0.53) * 10 + 0.6))
       const up = 0.05 * tuck; L.at[1] = R.at[1] = up; nod = -0.08 * tuck
     }
-    const tg = t - this.tugAt; if (tg < 0.34) { const w = S(tg / 0.34 * Math.PI); L.at[0] += 0.15 * w; L.at[1] += 0.07 * w; L.at[2] += 0.06 * w; L.curl -= 1.1 * w; sway += -0.05 * w; hx += 0.012 * w; hy -= 0.008 * w }
     // 重心：骨盆左右移，另一側的膝蓋自然放鬆
     { const r = spring(this.hipX, this.hipV, hx, Math.min(dt, 0.05), 8, 0.9); this.hipX = r[0]; this.hipV = r[1] }
     roll = -this.hipX * 1.6

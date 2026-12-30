@@ -1,4 +1,4 @@
-"""組出引導員「可書」的模型 → public/guide/kesho.glb
+"""組出引導員「引導員」的模型 → public/guide/kesho.glb
 
 底子是 pixiv VRoid Project 以 CC0 釋出的兩個樣本（下載：https://opengameart.org/content/vroid-studio-cc0-models）
   AvatarSample_E（β Ver AvatarSample_2）：臉、手、腿、袖子、骨架、後髮

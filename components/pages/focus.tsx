@@ -7,7 +7,7 @@ import { clock } from '@/lib/date'
 import { Card, Empty, nameOf, takeGo, UnitPicker, useGo } from '../ui'
 
 type Phase = 'focus' | 'brk' | 'long'
-const NAME = { focus: '專注', brk: '短休息', long: '長休息' }, SAY = { focus: ['手機放遠一點，我們開始。', '先讀大標題，再看細節。', '讀完一頁，闔上書講一次重點。'], brk: ['站起來走一走，看看遠方。', '喝口水，肩膀放鬆。'], long: ['休息久一點，你值得。'] }
+const NAME = { focus: '專注', brk: '短休息', long: '長休息' }, SAY = { focus: ['手機放遠一點，開始吧。', '先讀大標題，再看細節。', '讀完一頁，闔上書講一次重點。'], brk: ['站起來走一走，看看遠方。', '喝口水，肩膀放鬆。'], long: ['休息久一點，你值得。'] }
 
 export default function Focus() {
   const s = useStore(), h = s.habits, cat = useCatalog(), go = useGo(), [units, setUnits] = useState<string[]>([]), [ph, setPh] = useState<Phase>('focus'), [n, setN] = useState(0), [left, setLeft] = useState(0), [on, setOn] = useState(false), [live, setLive] = useState(false), [sound, setSound] = useState(true)

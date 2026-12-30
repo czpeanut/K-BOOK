@@ -110,31 +110,6 @@ export function petals(n = 130) {
   return m
 }
 
-/** 傳送門：旋轉的方塊環，面板從裡面被拉出來 */
-export class Portal {
-  g = new THREE.Group(); open = 0; goal = 0
-  private rings: THREE.InstancedMesh[] = []; private disc: THREE.Mesh<THREE.CircleGeometry, THREE.ShaderMaterial>
-  constructor() {
-    const mat = () => new THREE.MeshBasicMaterial()
-    for (const [n, r, s, c] of [[40, 0.5, 0.034, '#2b3a63'], [28, 0.58, 0.02, '#c93340'], [56, 0.64, 0.012, '#5b7fb5']] as const) {
-      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(s, s, s), mat(), n), M = new THREE.Matrix4(); (m.material as THREE.MeshBasicMaterial).color.set(c)
-      for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; M.makeRotationZ(a); M.setPosition(Math.cos(a) * r, Math.sin(a) * r, 0); m.setMatrixAt(i, M) }
-      this.rings.push(m); this.g.add(m)
-    }
-    this.disc = new THREE.Mesh(new THREE.CircleGeometry(0.49, 48), new THREE.ShaderMaterial({
-      transparent: true, side: THREE.DoubleSide, uniforms: { uTime: shared.uTime },
-      vertexShader: 'varying vec2 u; void main(){ u = position.xy/.49; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform float uTime; varying vec2 u; ${NOISE} void main(){ float r = length(u); vec2 g = floor(vec2(atan(u.y,u.x)*6., 1.6/(r+.12)-uTime*1.6)*2.); float n = hash(g);
-        vec3 c = mix(vec3(.17,.23,.39), vec3(.36,.5,.72), n*r); c = mix(c, vec3(.98,.76,.81), step(.93,n)); gl_FragColor = vec4(c, .94); }`,
-    }))
-    this.g.add(this.disc)
-  }
-  update(dt: number) {
-    this.open += (this.goal - this.open) * (1 - Math.exp(-dt * 7)); this.g.scale.setScalar(Math.max(0.0001, this.open)); this.g.visible = this.open > 0.01
-    this.rings.forEach((r, i) => { r.rotation.z += dt * [0.5, -0.9, 0.3][i] })
-  }
-}
-
 const CUBE = 'mat3 rx(float a){ float c=cos(a), s=sin(a); return mat3(1.,0.,0.,0.,c,s,0.,-s,c)*mat3(c,0.,-s,0.,1.,0.,s,0.,c); }'
 const COLS = 'vec3 col(float k){ return k<.35 ? vec3(.98,.76,.81) : k<.55 ? vec3(1.) : k<.72 ? vec3(.79,.2,.25) : k<.88 ? vec3(.36,.5,.72) : vec3(.95,.78,.47); }'
 const cubes = (n: number, size: number, uniforms: Record<string, THREE.IUniform>, body: string) => {
@@ -160,4 +135,62 @@ export class Gather {
   mesh: THREE.Mesh; private u = { uA: { value: 0 } }
   constructor() { this.mesh = cubes(240, 0.034, this.u, `float y = seed.x*1.62, k = clamp((uA-y+.62)/.62,0.,1.), i = 1.-k; float th = seed.y*6.28+i*i*3.6, R = mix(.09+.05*seed.z, 1.0+seed.z*.5, i*i); o = vec3(cos(th)*R, y+i*(seed.w-.35)*.7, sin(th)*R*.8); s = sin(3.1416*pow(k,.6))*(.5+.7*seed.z); a = th*2.+i*5.;`) }
   set(a: number) { this.u.uA.value = a; this.mesh.visible = a > -0.6 && a < 1.8 }
+}
+
+const CELLS = 'float cell(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }'
+/** 成形順序（0→1）：順著揮手方向由左到右，帶一點亂數。面板材質用同一條式子，方塊落定的那一格才亮出畫面 */
+export const ORDER = `${CELLS} float order(vec2 q, vec2 s, float c){ return cell(floor(q/c))*.42 + clamp(q.x/s.x,0.,1.)*.58; }`
+
+/** 全息方塊：掌心掃過的扇面上冒出方塊，盤旋後各就各位，拼成一塊面板。倒著播就是散掉 */
+export class Swarm {
+  mesh: THREE.Mesh; frame: THREE.Mesh; total: number
+  private u: Record<string, THREE.IUniform>; private T = 0; private back = false; active = false
+  constructor(private w: number, private h: number, public cell: number, map: THREE.Texture, private flow = 0.42, private fly = 0.85) {
+    this.total = flow + fly + 0.12
+    const nx = Math.ceil(w / cell), ny = Math.ceil(h / cell), n = nx * ny, at = new Float32Array(n * 2)
+    for (let i = 0; i < n; i++) { at[i * 2] = ((i % nx) + 0.5) * cell; at[i * 2 + 1] = (Math.floor(i / nx) + 0.5) * cell }
+    const g = new THREE.InstancedBufferGeometry().copy(new THREE.BoxGeometry(1, 1, 1) as unknown as THREE.InstancedBufferGeometry); g.instanceCount = n
+    g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 2)); g.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: n * 4 }, () => Math.random())), 4))
+    this.u = { uT: { value: 0 }, uFlow: { value: flow }, uFly: { value: fly }, uCell: { value: cell }, uS: { value: new THREE.Vector2(w, h) }, uMap: { value: map }, uH: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uSh: { value: new THREE.Vector3() }, uBack: { value: 0 } }
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u,
+      vertexShader: `attribute vec2 at; attribute vec4 seed; uniform float uT, uFlow, uFly, uCell, uBack; uniform vec2 uS; uniform sampler2D uMap; uniform vec3 uH[8]; uniform vec3 uSh; varying vec3 c; varying vec2 u; varying float glow; ${ORDER} ${CUBE}
+        void main(){
+          float o = order(at,uS,uCell), t = uT-o*uFlow, k = clamp(t/uFly,0.,1.), e = smoothstep(.26,1.,k); e = e*e*(2.-e);
+          vec3 h = uH[int(min(7.,floor(o*8.)))], r = seed.xyz-.5, d = normalize(normalize(h-uSh+vec3(1e-4))+vec3(.9,.05,.25));
+          // 從掌心往外的扇面冒出來，先懸浮一下
+          vec3 s0 = h + d*(.05+seed.w*seed.w*.6) + r*vec3(.12,.26,.16) + (r*.10+vec3(0.,.04,0.))*sin(min(k*4.,1.57));
+          vec3 to = (modelMatrix*vec4(at-uS*.5,.004,1.)).xyz;
+          s0 = mix(s0, to + vec3(r.x*.5,.06+seed.w*.3,-.05-seed.z*.4), uBack);   // 散開：各自往後上方飄走
+          float a = seed.x*6.28+k*5., m = sin(3.1416*e);
+          vec3 p = mix(s0,to,e) + m*(vec3(cos(a),sin(a*1.3),.6+sin(a))*(.03+.09*seed.y) + vec3(0.,.10,.10));
+          float big = mix(.007,.026,seed.z*seed.z*seed.z), born = smoothstep(0.,.16,k), sz = born*(1.+.5*sin(min(k/.2,1.)*3.1416))*mix(big,uCell,smoothstep(.55,1.,e));
+          sz *= step(0.,t)*(1.-smoothstep(uFly+.02,uFly+.1,t));
+          mat3 R = rx((1.-e)*(a+seed.y*6.));
+          vec3 q = R*(position*vec3(1.,1.,mix(1.,.3,e)))*sz; q = mix(q, mat3(modelMatrix)*q, e);
+          float hue = fract(seed.x*7.3+seed.w*3.1); vec3 holo = hue<.55 ? vec3(.30,.64,.95) : hue<.78 ? vec3(.18,.32,.62) : hue<.94 ? vec3(.62,.86,1.) : vec3(.97,.62,.72);
+          vec3 nn = R*normal; glow = 1.-smoothstep(.6,1.,e); u = uv;
+          c = mix(holo*(.86+.2*step(.2,nn.y+nn.z*.6)), texture2D(uMap, at/uS).rgb, smoothstep(.5,.95,e));
+          gl_Position = projectionMatrix*viewMatrix*vec4(p+q,1.); }`,
+      fragmentShader: 'varying vec3 c; varying vec2 u; varying float glow; void main(){ vec2 e = abs(u-.5); gl_FragColor = vec4(mix(c, vec3(1.), glow*.75*step(.4,max(e.x,e.y))),1.); }' }))
+    this.mesh.frustumCulled = false; this.mesh.visible = false
+    // 定位框：四個角先亮起來，告訴方塊要去哪裡
+    const L = Math.min(w, h) * 0.3, B = 0.006
+    const P = new Float32Array(4 * 2 * 18); let i = 0
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const [a, b] of [[L, B], [B, L]]) { const x0 = sx * (w / 2 + 0.012), y0 = sy * (h / 2 + 0.012), x1 = x0 - sx * a, y1 = y0 - sy * b; for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]) { P[i++] = x; P[i++] = y; P[i++] = 0.01 } }
+    this.frame = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(P, 3)), new THREE.MeshBasicMaterial({ color: '#3f86cf', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); this.frame.visible = false
+  }
+  /** 聚合：sh＝肩膀位置，用來算扇面方向 */
+  form(sh: THREE.Vector3) { this.T = 0; this.back = false; this.active = true; this.u.uBack.value = 0; this.u.uSh.value.copy(sh) }
+  /** 倒著播：散成方塊飄走 */
+  scatter() { this.T = this.total; this.back = true; this.active = true; this.u.uBack.value = 1 }
+  /** 回傳面板該亮到哪裡（0→1）；沒在演時回傳 null */
+  update(dt: number, hand: THREE.Vector3): number | null {
+    if (!this.active) return null
+    this.T += this.back ? -dt * 1.9 : dt
+    if (!this.back) { const k = Math.floor(this.T / this.flow * 8); for (let i = Math.max(0, k); i < 8; i++) this.u.uH.value[i].copy(hand) }
+    this.u.uT.value = this.T; this.mesh.visible = true
+    const m = this.frame.material as THREE.MeshBasicMaterial, a = this.back ? 0 : Math.min(1, this.T / 0.18) * Math.max(0, 1 - Math.max(0, this.T - this.fly) / 0.4); m.opacity = a; this.frame.visible = a > 0.01; this.frame.scale.setScalar(1 + 0.25 * Math.max(0, 1 - this.T / 0.25))
+    if (this.back ? this.T <= 0 : this.T >= this.total + 0.3) { this.active = false; this.mesh.visible = this.frame.visible = false; return this.back ? 0 : 1 }
+    return Math.max(0, Math.min(1, (this.T - this.fly) / this.flow / 1.2))
+  }
 }

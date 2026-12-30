@@ -1,21 +1,21 @@
 import * as THREE from 'three'
 import { canvasTex, outline, shared, toon } from './toon'
 import { fin, grid, v } from './geo'
+import { ORDER, Swarm } from './world'
 import type { Menu, SubMenu } from '@/lib/menu'
 
 const FONT = "KDisplay, 'PingFang TC', 'Noto Sans TC', sans-serif", BODY = "'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
 const NAVY = '#263459', PAPER = '#fffaf0'
-const HASH = 'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }'
 
 /** 面板材質：uReveal 0→1 由像素方塊拼出來；uHot 為滑過時的亮邊 */
-function panelMat(map: THREE.Texture | null, color: string, w: number, h: number) {
+function panelMat(map: THREE.Texture | null, color: string, w: number, h: number, cell: number) {
   return new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uColor: { value: new THREE.Color(color) }, uReveal: { value: 0 }, uHot: { value: 0 }, uDim: { value: 0 }, uGl: { value: 9 }, uS: { value: new THREE.Vector2(w, h) }, uLight: shared.uLight },
+    uniforms: { uMap: { value: map }, uColor: { value: new THREE.Color(color) }, uReveal: { value: 0 }, uCell: { value: cell }, uHot: { value: 0 }, uDim: { value: 0 }, uGl: { value: 9 }, uS: { value: new THREE.Vector2(w, h) }, uLight: shared.uLight },
     vertexShader: 'uniform vec2 uS; varying vec2 q; varying vec2 u; varying vec3 n; void main(){ u = uv; q = position.xy + uS*.5; n = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor, uLight; uniform vec2 uS; uniform float uReveal, uHot, uDim, uGl; varying vec2 q; varying vec2 u; varying vec3 n; ${HASH}
-      void main(){ vec2 g = floor(q/.034); float t = hash(g)*.55 + (1.-q.x/uS.x)*.45; if (t > uReveal*1.2) discard;
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor, uLight; uniform vec2 uS; uniform float uReveal, uHot, uDim, uGl, uCell; varying vec2 q; varying vec2 u; varying vec3 n; ${ORDER}
+      void main(){ float t = order(q,uS,uCell); if (t > uReveal*1.2) discard;
         vec3 c = ${map ? 'texture2D(uMap,u).rgb' : 'uColor*mix(.78,1.,smoothstep(-.1,.5,dot(n,uLight)))'};
-        c = mix(vec3(.98,.76,.81), c, smoothstep(0.,.12,uReveal*1.2-t));
+        c = mix(vec3(.62,.82,1.), c, smoothstep(0.,.16,uReveal*1.2-t));
         c = mix(c, c*vec3(1.05,1.03,1.02)+.02, uHot); c = mix(c, vec3(.80,.88,.95), uDim*.45);
         c += vec3(1.,.97,.95)*.5*smoothstep(.055,.0,abs(q.x+q.y*.45-uGl)) + .22*smoothstep(.012,.0,abs(q.x+q.y*.45-uGl-.085));
         gl_FragColor = vec4(c,1.); }`,
@@ -54,50 +54,56 @@ const cardFace = (m: Menu) => canvasTex(512, 1400, c => {
   c.fillStyle = '#c93340'
   for (const s of [-1, 1]) { c.beginPath(); c.moveTo(256, 640); c.lineTo(256 + s * 74, 606); c.lineTo(256 + s * 62, 668); c.fill(); c.beginPath(); c.moveTo(256, 646); c.lineTo(256 + s * 52, 742); c.lineTo(256 + s * 14, 762); c.fill() }
   c.beginPath(); c.roundRect(232, 618, 48, 44, 14); c.fill()
-  c.textAlign = 'center'; c.fillStyle = NAVY; const n = m.title.length; const fs = n <= 2 ? 118 : n === 3 ? 114 : 102
-  c.font = `700 ${fs}px ${FONT}`; c.fillText(m.title, 256, 938)
-  c.fillStyle = '#5d6480'; c.font = `500 40px ${BODY}`
-  wrap(c, m.desc, 400).forEach((l, i) => c.fillText(l, 256, 1022 + i * 54))
-  c.fillStyle = m.color; c.fillRect(206, 1140, 100, 8)
-  c.fillStyle = '#5d6480'; c.font = `600 36px ${BODY}`; c.fillText(`${m.subs.length} 個項目`, 256, 1204)
+  c.textAlign = 'center'; c.fillStyle = NAVY; const n = m.title.length; const fs = n <= 2 ? 128 : n === 3 ? 124 : 112
+  c.font = `700 ${fs}px ${FONT}`; c.fillText(m.title, 256, 920)
+  c.fillStyle = m.color; c.fillRect(206, 984, 100, 8)
+  c.fillStyle = '#4b5372'; c.font = `500 50px ${BODY}`
+  wrap(c, m.desc, 440).forEach((l, i) => c.fillText(l, 256, 1080 + i * 70))
   plaidStrip(c, 0, 1286, 512, 114)
 })
 
 /** 橫式面板：子選單，手機版的主選單也用這個 */
-const plateFace = (t: string, d: string, color: string, badge?: string) => canvasTex(1360, 288, c => {
-  c.fillStyle = PAPER; c.fillRect(0, 0, 1360, 288)
+const plateFace = (t: string, d: string, color: string, W: number, badge?: string) => canvasTex(W, 288, c => {
+  c.fillStyle = PAPER; c.fillRect(0, 0, W, 288)
   c.fillStyle = NAVY; c.beginPath(); c.moveTo(0, 0); c.lineTo(212, 0); c.lineTo(268, 144); c.lineTo(212, 288); c.lineTo(0, 288); c.fill()
   c.strokeStyle = PAPER; c.lineWidth = 7; for (const o of [24, 44]) { c.beginPath(); c.moveTo(212 - o, -4); c.lineTo(268 - o, 144); c.lineTo(212 - o, 292); c.stroke() }
   if (badge) { c.fillStyle = PAPER; c.textAlign = 'center'; c.font = `700 92px ${FONT}`; c.fillText(badge, 92, 176) }
   c.textAlign = 'left'; c.fillStyle = NAVY
-  let fs = 92; do { c.font = `700 ${fs}px ${FONT}`; fs -= 4 } while (c.measureText(t).width > 930)
+  let fs = 92; do { c.font = `700 ${fs}px ${FONT}`; fs -= 4 } while (c.measureText(t).width > W - 430)
   c.fillText(t, 322, 136)
-  c.fillStyle = '#5d6480'; let f2 = 48; do { c.font = `500 ${f2}px ${BODY}`; f2 -= 2 } while (c.measureText(d).width > 900)
+  c.fillStyle = '#5d6480'; let f2 = 54; do { c.font = `500 ${f2}px ${BODY}`; f2 -= 2 } while (c.measureText(d).width > W - 440)
   c.fillText(d, 324, 220)
-  c.fillStyle = color; c.beginPath(); c.moveTo(1262, 106); c.lineTo(1304, 144); c.lineTo(1262, 182); c.lineWidth = 14; c.strokeStyle = color; c.lineJoin = c.lineCap = 'round'; c.stroke()
-  plaidStrip(c, 0, 272, 1360, 16)
+  c.fillStyle = color; c.beginPath(); c.moveTo(W - 98, 106); c.lineTo(W - 56, 144); c.lineTo(W - 98, 182); c.lineWidth = 14; c.strokeStyle = color; c.lineJoin = c.lineCap = 'round'; c.stroke()
+  plaidStrip(c, 0, 272, W, 16)
 })
 
 export class Panel {
   g = new THREE.Group(); hit: THREE.Mesh
   pos = v(0, 0, 0); rot = v(0, 0, 0); scale = 1; reveal = 0; dim = 0; hot = 0
-  icon?: THREE.Group
+  icon?: THREE.Group; swarm: Swarm
   /** 滑鼠在卡片上的位置（-0.5～0.5），卡片會往那邊傾 */
   tx = 0; ty = 0
   private vp = v(0, 0, 0); private vr = v(0, 0, 0); private vs = 0; private gl = 9; private beat = 0
   private mats: THREE.ShaderMaterial[]; private line: THREE.Mesh
   constructor(public w: number, public h: number, tex: THREE.Texture, side: string) {
-    const [b, f] = box(w, h, 0.035, 0.035)
-    this.mats = [panelMat(null, side, w, h), panelMat(tex, '#fff', w, h)]
+    const [b, f] = box(w, h, 0.035, 0.035), cell = Math.sqrt(w * h / 900)   // 每塊大約 900 顆方塊
+    this.swarm = new Swarm(w, h, cell, tex)
+    this.mats = [panelMat(null, side, w, h, cell), panelMat(tex, '#fff', w, h, cell)]
     this.line = new THREE.Mesh(fin(b.clone()), outline('#1d2745', 0.005)); this.line.visible = false
-    this.hit = new THREE.Mesh(b, this.mats[0]); this.g.add(this.hit, new THREE.Mesh(f, this.mats[1]), this.line); this.g.visible = false
+    this.hit = new THREE.Mesh(b, this.mats[0]); this.g.add(this.hit, new THREE.Mesh(f, this.mats[1]), this.line, this.swarm.mesh, this.swarm.frame); this.g.visible = false
   }
   place(p: THREE.Vector3) { this.g.position.copy(p); this.vp.set(0, 0, 0) }
-  /** 從 p 旋轉著飛出來 */
-  launch(p: THREE.Vector3, spin: number, vel: THREE.Vector3, size = 0.12) { this.place(p); this.vp.copy(vel); this.g.rotation.set(0.35, spin, spin * 0.08); this.vr.set(0, 0, 0); this.g.scale.setScalar(size); this.vs = 0; this.reveal = 1; this.shine(-0.5) }
+  /** 直接站到定位 */
+  snap() { this.place(this.pos); this.g.rotation.set(this.rot.x, this.rot.y, this.rot.z); this.vr.set(0, 0, 0); this.g.scale.setScalar(this.scale); this.vs = 0 }
+  /** 由方塊聚合出來 */
+  form(sh: THREE.Vector3) { this.snap(); this.reveal = 1; this.set(0); this.swarm.form(sh) }
+  /** 散成方塊飄走 */
+  scatter() { if (this.reveal || this.swarm.active) this.swarm.scatter(); this.reveal = 0; this.hot = 0 }
+  private set(r: number) { for (const m of this.mats) m.uniforms.uReveal.value = r }
   /** 掃過一道反光 */
   shine(delay = 0) { this.gl = delay }
-  update(dt: number, t: number) {
+  update(dt: number, t: number, hand: THREE.Vector3) {
+    const was = this.swarm.active, sw = this.swarm.update(dt, hand); if (sw !== null) { this.set(sw); if (was && !this.swarm.active && this.reveal) this.shine() }
     const k = 1 - Math.exp(-dt * 6.5), g = this.g, z = this.hot * 0.1
     // 彈簧：會衝過頭一點再彈回來
     const n = Math.ceil(dt / 0.02), h = dt / n, ph = this.pos.x * 4 + this.pos.y * 5
@@ -109,8 +115,8 @@ export class Panel {
       this.vs = (this.vs + (gs - g.scale.x) * 95 * h) * (1 - 13 * h); g.scale.setScalar(Math.max(0.01, g.scale.x + this.vs * h))
     }
     this.gl += dt * (this.w + this.h * 0.45 + 0.3) * 1.35
-    for (const m of this.mats) { const u = m.uniforms; u.uReveal.value += (this.reveal - u.uReveal.value) * (1 - Math.exp(-dt * 4.2)); u.uHot.value += (this.hot - u.uHot.value) * k; u.uDim.value += (this.dim - u.uDim.value) * k; u.uGl.value = this.gl }
-    const r = this.mats[0].uniforms.uReveal.value; g.visible = r > 0.02; this.line.visible = r > 0.93
+    for (const m of this.mats) { const u = m.uniforms; if (sw === null) u.uReveal.value += (this.reveal - u.uReveal.value) * (1 - Math.exp(-dt * 6)); u.uHot.value += (this.hot - u.uHot.value) * k; u.uDim.value += (this.dim - u.uDim.value) * k; u.uGl.value = this.gl }
+    const r = this.mats[0].uniforms.uReveal.value; g.visible = r > 0.02 || this.swarm.active; this.line.visible = r > 0.93
     if (this.icon) { this.icon.rotation.y = Math.sin(t * 0.9 + ph) * 0.3 * (1 - this.hot * 0.6); this.beat += dt * (0.35 + this.hot * 1.4); (this.icon.userData.anim as (t: number, hot: number) => void)?.(this.beat, this.hot); const s = Math.max(0.0001, Math.min(1, r * 1.4 - 0.4)) * (1 + this.hot * 0.14); this.icon.scale.setScalar(s) }
   }
   dispose() { this.g.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const m = o.material as THREE.ShaderMaterial; m.uniforms?.uMap?.value?.dispose?.(); m.dispose() } }) }
@@ -155,9 +161,14 @@ function icon(id: string) {
   const w = new THREE.Group(); w.add(g); w.userData.anim = anim; return w
 }
 
-export function mainPanel(m: Menu, tall: boolean) {
-  const p = tall ? new Panel(0.4, 1.094, cardFace(m), NAVY) : new Panel(0.8, 0.1694, plateFace(m.title, m.desc, m.color), NAVY)
-  p.icon = icon(m.id); p.icon.position.set(tall ? 0 : -0.338, tall ? 0.33 : 0, tall ? 0.11 : 0.06); if (!tall) p.icon.children[0].scale.multiplyScalar(m.id === 'study' ? 0.4 : 0.52)
-  p.g.add(p.icon); return p
+const px = (w: number, h: number) => Math.round(288 * w / h)
+/** 電腦版：直式卡（0.4×1.094） */
+export function mainCard(m: Menu) {
+  const p = new Panel(0.4, 1.094, cardFace(m), NAVY); p.icon = icon(m.id); p.icon.position.set(0, 0.33, 0.11); p.g.add(p.icon); return p
 }
-export const subPanel = (s: SubMenu, i: number, color: string, w: number) => new Panel(w, w * 0.2118, plateFace(s.title, s.desc, color, String(i + 1)), NAVY)
+/** 手機版：橫式按鈕 */
+export function mainPlate(m: Menu, w: number, h: number) {
+  const W = px(w, h), p = new Panel(w, h, plateFace(m.title, m.desc, m.color, W), NAVY)
+  p.icon = icon(m.id); p.icon.position.set((92 / W - 0.5) * w, 0, 0.06); p.icon.children[0].scale.multiplyScalar((m.id === 'study' ? 0.4 : 0.52) * h / 0.17); p.g.add(p.icon); return p
+}
+export const subPanel = (s: SubMenu, i: number, color: string, w: number, h: number) => new Panel(w, h, plateFace(s.title, s.desc, color, px(w, h), String(i + 1)), NAVY)

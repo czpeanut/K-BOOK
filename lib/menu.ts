@@ -4,15 +4,15 @@ export type Menu = { id: string; title: string; desc: string; say: string; color
 /** 主選單（3D 入口、簡易選單、頁首導覽共用） */
 export const MENU: Menu[] = [
   {
-    id: 'setup', title: '設定', desc: '生成專屬學員畫像', color: '#5b7fb5', say: '先讓我認識你！填好這三項，我就能畫出你的學員畫像。',
+    id: 'setup', title: '設定', desc: '生成專屬學員畫像', color: '#5b7fb5', say: '填好這三項，就能畫出專屬的學員畫像。',
     subs: [
       { title: '讀書習慣', desc: '番茄鐘、每日時間、讀書時段', href: '/setup/habits', say: '你習慣讀多久休息一次？番茄鐘照你的節奏來。' },
-      { title: '月考成績／強弱科', desc: '登錄成績，標記強科與弱科', href: '/setup/scores', say: '把成績告訴我，我會接到學情分析裡。' },
+      { title: '月考成績／強弱科', desc: '登錄成績，標記強科與弱科', href: '/setup/scores', say: '登錄之後，會直接接到學情分析。' },
       { title: '月考時間／範圍', desc: '考試日期與各科單元範圍', href: '/setup/exam', say: '選學校就能帶出歷屆範圍，再改成你這次的。' },
     ],
   },
   {
-    id: 'insight', title: '學情分析', desc: '看懂自己卡在哪裡', color: '#6aa58c', say: '想知道自己卡在哪嗎？我都幫你記著。',
+    id: 'insight', title: '學情分析', desc: '看懂自己卡在哪裡', color: '#6aa58c', say: '卡在哪、怎麼補，這裡都整理好了。',
     subs: [
       { title: '關鍵卡點與推薦跟進', desc: '學科建模、學習建議', href: '/insight/stuck', say: '最該先處理的卡點排在最上面。' },
       { title: '學習歷程', desc: '成績、錯因、日週月報、PR 值', href: '/insight/history', say: '回頭看看，你走了多遠。' },
@@ -23,7 +23,7 @@ export const MENU: Menu[] = [
     id: 'study', title: '開始學習', desc: '練習、讀書、考前掃雷', color: '#c93340', say: '準備好了嗎？今天也一起往前一步！',
     subs: [
       { title: '開始練習', desc: '靶向卷 → 淬鍊 → 再淬鍊', href: '/study/practice', say: '一次一題，通過了題目就會變難喔。' },
-      { title: '開始讀書', desc: '選科目與範圍，番茄鐘陪讀', href: '/study/focus', say: '選好範圍，我陪你讀。' },
+      { title: '開始讀書', desc: '選科目與範圍，番茄鐘陪讀', href: '/study/focus', say: '選好範圍，番茄鐘會一路陪讀。' },
       { title: '考前掃雷', desc: '把範圍裡的地雷一顆顆拆掉', href: '/study/sweep', say: '考前最後檢查，別讓地雷留到考場。' },
     ],
   },
@@ -32,8 +32,8 @@ export const MENU: Menu[] = [
     subs: [
       { title: '中英互譯', desc: '查單字、翻句子、聽發音', href: '/tools/translate', say: '不認識的字，馬上查。' },
       { title: '工程計算機', desc: '函數、分數、方程式', href: '/tools/calculator', say: '三角函數、對數、解方程式都可以。' },
-      { title: '作文批改', desc: '會考六級分標準', href: '/tools/essay', say: '寫好了就貼給我看看。' },
-      { title: '解惑學伴', desc: '卡住了就問我', href: '/tools/buddy', say: '哪裡不懂？我們一步一步來。' },
+      { title: '作文批改', desc: '會考六級分標準', href: '/tools/essay', say: '寫好了就貼進來看看。' },
+      { title: '解惑學伴', desc: '卡住了就來問', href: '/tools/buddy', say: '哪裡不懂？一步一步來。' },
     ],
   },
   {
