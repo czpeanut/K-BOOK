@@ -33,11 +33,11 @@ export function makePlan(units: PlanUnit[], exam: string, h: Habits, today: stri
 // ── Google 行事曆 ──
 const stamp = (d: string, t: string, add = 0) => { const m = toMin(t) + add, x = addDays(d, Math.floor(m / 1440)); return `${x.replaceAll('-', '')}T${toTime(m).replace(':', '')}00` }
 const TZ = 'Asia/Taipei'
-export const googleLink = (b: Block) => `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: `K-BOOK ${b.title}`, dates: `${stamp(b.date, b.start)}/${stamp(b.date, b.start, b.min)}`, ctz: TZ })}`
+export const googleLink = (b: Block) => `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: `讀時光 ${b.title}`, dates: `${stamp(b.date, b.start)}/${stamp(b.date, b.start, b.min)}`, ctz: TZ })}`
 export function toIcs(blocks: Block[], name: string) {
   const esc = (s: string) => s.replace(/[\\;,]/g, m => `\\${m}`)
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//K-BOOK//ZH-TW', `X-WR-CALNAME:${esc(name)}`, 'BEGIN:VTIMEZONE', `TZID:${TZ}`, 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800', 'END:STANDARD', 'END:VTIMEZONE',
-    ...blocks.flatMap(b => ['BEGIN:VEVENT', `UID:${b.id}@k-book`, `DTSTAMP:${stamp(b.date, '00:00')}Z`, `DTSTART;TZID=${TZ}:${stamp(b.date, b.start)}`, `DTEND;TZID=${TZ}:${stamp(b.date, b.start, b.min)}`, `SUMMARY:${esc(`K-BOOK ${b.title}`)}`, 'BEGIN:VALARM', 'TRIGGER:-PT10M', 'ACTION:DISPLAY', 'DESCRIPTION:K-BOOK', 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n')
+    ...blocks.flatMap(b => ['BEGIN:VEVENT', `UID:${b.id}@k-book`, `DTSTAMP:${stamp(b.date, '00:00')}Z`, `DTSTART;TZID=${TZ}:${stamp(b.date, b.start)}`, `DTEND;TZID=${TZ}:${stamp(b.date, b.start, b.min)}`, `SUMMARY:${esc(`讀時光 ${b.title}`)}`, 'BEGIN:VALARM', 'TRIGGER:-PT10M', 'ACTION:DISPLAY', 'DESCRIPTION:K-BOOK', 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n')
 }
 export const googleEvent = (b: Block) => { const iso = (add: number) => { const s = stamp(b.date, b.start, add); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 11)}:${s.slice(11, 13)}:00` }
-  return { id: `kbook${[...b.id].map(c => c.charCodeAt(0).toString(16)).join('')}`, summary: `K-BOOK ${b.title}`, start: { dateTime: iso(0), timeZone: TZ }, end: { dateTime: iso(b.min), timeZone: TZ }, reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] } } }
+  return { id: `kbook${[...b.id].map(c => c.charCodeAt(0).toString(16)).join('')}`, summary: `讀時光 ${b.title}`, start: { dateTime: iso(0), timeZone: TZ }, end: { dateTime: iso(b.min), timeZone: TZ }, reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] } } }

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { findSub } from '@/lib/menu'
 import { Wait } from './ui'
+import Logo from './Logo'
 import MusicButton from './MusicButton'
 import Wipe, { takeWipe } from './Wipe'
 
@@ -19,7 +20,7 @@ export default function Screen({ href }: { href: string }) {
   const { menu, sub } = findSub(href)!, P = pages[href]
   return <div className="screen">{wipe && <Wipe dir="out" />}
     <header className="top"><div className="wrap">
-      <Link href="/" className="home"><b>K-BOOK</b><span>回主選單</span></Link>
+      <Link href="/" className="home"><Logo /><span>回主選單</span></Link>
       <nav aria-label={menu.title}>{menu.subs.map(s => <Link key={s.href} href={s.href} aria-current={s.href === href ? 'page' : undefined}>{s.title}</Link>)}</nav>
       <MusicButton level="page" />
     </div></header>

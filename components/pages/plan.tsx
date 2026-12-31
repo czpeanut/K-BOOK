@@ -38,7 +38,7 @@ export default function Plan() {
   }
   const days = [...new Set(all.map(b => b.date))], w0 = days.length ? addDays(days[0], -((parse(days[0]).getDay() + 6) % 7)) : today, weeks = days.length ? Math.floor(daysTo(days.at(-1)!, w0) / 7) + 1 : 0, view = all.filter(b => b.date >= addDays(w0, week * 7) && b.date < addDays(w0, week * 7 + 7)), done = all.filter(b => b.done).length, future = all.filter(b => b.date >= today && !b.done)
   const act = { read: '/study/focus', practice: '/study/practice', sweep: '/study/sweep', review: '/study/practice' } as const
-  const ics = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toIcs(future, `K-BOOK ${NAME[k]}`)], { type: 'text/calendar' })); a.download = `kbook-${k}.ics`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }
+  const ics = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toIcs(future, `讀時光 ${NAME[k]}`)], { type: 'text/calendar' })); a.download = `kbook-${k}.ics`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }
   return <div className="stack">
     <Chips label="計畫" items={(Object.keys(NAME) as Kind[]).map(x => [x, NAME[x]] as const)} value={k} onPick={x => { setK(x); setMsg(''); setWeek(0) }} />
     <Card title={all.length ? '重新排計畫' : `排一份${NAME[k]}`}>

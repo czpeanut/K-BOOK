@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { HubScene } from './hub/scene'
 import { MENU } from '@/lib/menu'
 import { nextExam, stuckPoints, streak } from '@/lib/analysis'
+import Logo from './Logo'
 import MusicButton from './MusicButton'
 import Wipe, { markWipe } from './Wipe'
 import { getState } from '@/lib/store'
@@ -42,7 +43,7 @@ export default function Hub() {
             const b = bub.current, el = box.current; if (!b || !el) return
             const W = el.clientWidth, H = el.clientHeight, w = b.offsetWidth, h = b.offsetHeight; b.dataset.side = side
             if (side === 'right') { const l = x + 16; b.style.maxWidth = `${Math.min(300, W - l - 12)}px`; b.style.transform = `translate(${l}px, ${Math.max(66, y - h / 2)}px)`; return }
-            const left = Math.max(H < 520 ? 120 : 12, Math.min(W - w - 12, x - w * 0.3)); b.style.maxWidth = ''; b.style.transform = `translate(${left}px, ${Math.max(H < 520 ? 8 : 60, y - h - (H < 520 ? 10 : 14))}px)`; b.style.setProperty('--tail', `${Math.max(18, Math.min(w - 30, x - left))}px`)
+            const left = Math.max(H < 520 ? 148 : 12, Math.min(W - w - 12, x - w * 0.3)); b.style.maxWidth = ''; b.style.transform = `translate(${left}px, ${Math.max(H < 520 ? 8 : 64, y - h - (H < 520 ? 10 : 14))}px)`; b.style.setProperty('--tail', `${Math.max(18, Math.min(w - 30, x - left))}px`)
           },
         }, { quick, still })
         if (dead) made.dispose(); else s = scene.current = made
@@ -54,15 +55,15 @@ export default function Hub() {
   const back = useCallback(() => scene.current?.select(null), [])
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') back() }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [back])
 
-  if (flat) return <main className="flat"><div className="wrap"><div className="row between"><h1>K-BOOK</h1><span className="row"><MusicButton level="hub" /><button className="btn ghost" onClick={() => setFlat(false)}>開啟 3D 入口</button></span></div>
+  if (flat) return <main className="flat"><div className="wrap"><div className="row between"><h1><Logo tag /></h1><span className="row"><MusicButton level="hub" /><button className="btn ghost" onClick={() => setFlat(false)}>開啟 3D 入口</button></span></div>
     <div className="grid2">{MENU.map(m => <section key={m.id} className="card"><h2>{m.title}</h2><p className="note">{m.desc}</p><ul>{m.subs.map(s => <li key={s.href}><Link href={s.href}><b>{s.title}</b><span>{s.desc}</span></Link></li>)}</ul></section>)}</div></div></main>
 
   const m = sel !== null ? MENU[sel] : null
   const line = hover ? (hover.sub !== undefined && m ? m.subs[hover.sub]?.say : MENU[hover.main].say) : m ? m.say : hi.say
   return <main className="hub">
-    <h1 className="sr">K-BOOK 線上學習平台</h1>
+    <h1 className="sr">讀時光 線上學習平台</h1>
     <div ref={box} className="stage" aria-hidden />
-    <div className="hubtop"><b>K-BOOK</b>{m && <button className="back" onClick={back}>返回主選單</button>}<span className="end"><MusicButton level="hub" /><button onClick={() => setFlat(true)}>一般選單</button></span></div>
+    <div className="hubtop"><Logo tag />{m && <button className="back" onClick={back}>返回主選單</button>}<span className="end"><MusicButton level="hub" /><button onClick={() => setFlat(true)}>一般選單</button></span></div>
     <div ref={bub} className="bubble" data-on={on && !!line} data-ready={ready} aria-live="polite"><p>{line}</p>{!m && !hover && hi.to && ready && <button className="btn red small" onClick={() => scene.current?.select(hi.to!.main)}>{hi.to.label}</button>}</div>
     {/* 鍵盤與報讀軟體用的同步選單：聚焦時 3D 面板會跟著亮起 */}
     <nav className="sr" aria-label="主選單">{(m ? m.subs.map((s, j) => <button key={s.href} onFocus={() => scene.current?.setHover({ main: sel!, sub: j }, true)} onBlur={() => scene.current?.setHover(null)} onClick={() => scene.current?.go(j)}>{s.title}：{s.desc}</button>) : MENU.map((x, i) => <button key={x.id} onFocus={() => scene.current?.setHover({ main: i }, true)} onBlur={() => scene.current?.setHover(null)} onClick={() => scene.current?.select(i)}>{x.title}：{x.desc}</button>))}</nav>

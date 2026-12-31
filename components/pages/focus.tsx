@@ -19,7 +19,7 @@ export default function Focus() {
   const finish = () => { ding(); if (ph === 'focus') { log(h.focus); const k = n + 1; setN(k); to(k % h.rounds === 0 ? 'long' : 'brk', true) } else to('focus', false) }
   const fin = useRef(finish); fin.current = finish
   useEffect(() => { if (!on) return; const f = () => { const r = Math.max(0, Math.round((end.current - Date.now()) / 1000)); setLeft(r); if (!r) fin.current() }; const t = setInterval(f, 250); return () => clearInterval(t) }, [on, ph])
-  useEffect(() => { if (!live) return; const t = document.title; document.title = `${clock(left)} ${NAME[ph]}｜K-BOOK`; return () => { document.title = t } }, [left, ph, live])
+  useEffect(() => { if (!live) return; const t = document.title; document.title = `${clock(left)} ${NAME[ph]}｜讀時光`; return () => { document.title = t } }, [left, ph, live])
   const start = () => { ac.current ??= new AudioContext(); setLive(true); setN(0); to('focus', true) }
   const toggle = () => { if (on) setOn(false); else { end.current = Date.now() + left * 1000; setOn(true) } }
   const stop = () => { if (ph === 'focus') log((len('focus') - left) / 60); setOn(false); setLive(false) }

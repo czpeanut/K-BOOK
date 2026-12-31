@@ -52,9 +52,9 @@ export function Habits() {
     </Card>
     <Card title="資料備份" note="紀錄只存在這台裝置的瀏覽器">
       <p>換裝置或清除瀏覽器前，先把備份存起來。</p>
-      <div className="row"><button className="btn navy small" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportData()], { type: 'application/json' })); a.download = `kbook-${ymd(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }}>下載備份檔</button>
+      <div className="row"><button className="btn navy small" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportData()], { type: 'application/json' })); a.download = `讀時光-${ymd(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }}>下載備份檔</button>
         <button className="btn ghost small" onClick={() => navigator.clipboard.writeText(exportData()).then(() => setMsg('已複製備份內容'), () => setMsg('瀏覽器不允許複製'))}>複製備份內容</button>
-        <button className="btn ghost small" onClick={() => file.current?.click()}>匯入備份檔</button><input ref={file} type="file" accept="application/json" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) setMsg(importData(await f.text()) ? '匯入完成' : '這個檔案不是 K-BOOK 備份'); e.target.value = '' }} /></div>
+        <button className="btn ghost small" onClick={() => file.current?.click()}>匯入備份檔</button><input ref={file} type="file" accept="application/json" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) setMsg(importData(await f.text()) ? '匯入完成' : '這個檔案不是讀時光的備份'); e.target.value = '' }} /></div>
       {msg && <p role="status" className="note">{msg}</p>}
     </Card>
   </Two>
