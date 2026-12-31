@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useRef, useState } from 'react'
 import { bookName, GRADES, inferScope, loadScopes, subjectsOf, useLoad } from '@/lib/bank'
 import { exportData, importData, uid, update, useStore, type Exam } from '@/lib/store'
@@ -9,24 +10,31 @@ import { Card, Chips, Danger, Empty, Field, Meter, UnitPicker, Wait } from '../u
 
 const LEVEL = [[1, '很弱'], [2, '偏弱'], [3, '普通'], [4, '不錯'], [5, '拿手']] as const
 
-/** 學員畫像：三個設定頁共用，填多少畫多少 */
-function Portrait() {
-  const s = useStore(), p = portrait(s, subjectsOf(s.grade || 7))
-  const steps = ['基本資料', '讀書習慣', '成績或強弱科', '月考範圍'], n = p.done.filter(Boolean).length
-  return <aside className="portrait">
-    <div className="collar"><b>學員畫像</b><span>{n}／4 完成</span></div>
+const STEPS = [['基本資料', '/setup/habits'], ['讀書習慣', '/setup/habits'], ['成績或強弱科', '/setup/scores'], ['月考範圍', '/setup/exam']] as const
+/** 把側寫濃縮成一句話；沒填的部分就不提 */
+const sum = (p: ReturnType<typeof portrait>) => [p.rhythm && `讀書節奏是${p.rhythm}`, p.strong.length > 0 && `${p.strong.join('、')}是強項`, p.weak.length > 0 && `優先補${p.weak.join('、')}`, p.exam && (p.exam.days ? `離${p.exam.name}還有 ${p.exam.days} 天` : `今天就是${p.exam.name}`)].filter(Boolean).join('，')
+
+/** 學習側寫：三個設定頁共用，填多少整理多少 */
+function Portrait({ p }: { p: ReturnType<typeof portrait> }) {
+  const s = useStore(), n = p.done.filter(Boolean).length, line = sum(p)
+  return <aside className="portrait" id="portrait" tabIndex={-1} aria-label="我的學習側寫">
+    <div className="collar"><b>我的學習側寫</b><span>{n === 4 ? '已完成' : `${n}／4 完成`}</span></div>
     <div className="who"><div><h2>{s.name || '你的名字'}</h2><p>{s.grade ? GRADES.find(g => g[0] === s.grade)![1] : '年級未設定'}{s.school && `・${s.school.replace('|', ' ')}`}</p>{p.rhythm && <strong>{p.rhythm}</strong>}</div></div>
-    <ul className="steps">{steps.map((t, i) => <li key={t} data-on={p.done[i]}>{t}</li>)}</ul>
-    {p.power.some(x => x.v !== null) ? <div className="powers">{p.power.filter(x => x.v !== null).map(x => <div key={x.s}><span>{x.s}</span><Meter v={x.v} label={x.s} /><small>{x.self ? '自評' : x.v}</small></div>)}</div> : <p className="note">填了成績或強弱科，這裡會長出各科強度。</p>}
-    <dl>
-      {p.strong.length > 0 && <><dt>強項</dt><dd>{p.strong.join('、')}</dd></>}
-      {p.weak.length > 0 && <><dt>優先補</dt><dd>{p.weak.join('、')}</dd></>}
-      {p.exam && <><dt>下一場</dt><dd>{p.exam.name}，{p.exam.days ? `還有 ${p.exam.days} 天` : '就是今天'}</dd></>}
-      {p.careless !== null && <><dt>粗心比例</dt><dd>錯題中 {p.careless}%</dd></>}
-    </dl>
+    <p className="gist">{line ? `${line}。` : '依你填的資料，整理出讀書節奏、強弱科和考試倒數。'}</p>
+    {n < 4 && <ul className="steps">{STEPS.map(([t, h], i) => <li key={t} data-on={p.done[i]}>{p.done[i] ? t : <Link href={h}>{t}</Link>}</li>)}</ul>}
+    {p.power.some(x => x.v !== null) ? <div className="powers">{p.power.filter(x => x.v !== null).map(x => <div key={x.s}><span>{x.s}</span><Meter v={x.v} label={x.s} /><small>{x.self ? '自評' : x.v}</small></div>)}</div> : <p className="note">填了成績或強弱科，這裡會列出各科強度。</p>}
+    {p.careless !== null && <dl><dt>粗心比例</dt><dd>錯題中 {p.careless}%</dd></dl>}
+    {n === 4 && <Link className="btn red" href="/study/practice">照這份側寫開始練習</Link>}
   </aside>
 }
-const Two = ({ children }: { children: React.ReactNode }) => <div className="two"><div className="stack">{children}</div><Portrait /></div>
+/** 進度列：填到哪、還差什麼；手機上側寫在表單下面，靠它一鍵跳過去 */
+function Two({ children }: { children: React.ReactNode }) {
+  const s = useStore(), p = portrait(s, subjectsOf(s.grade || 7)), miss = STEPS.filter((_, i) => !p.done[i]), n = 4 - miss.length
+  const show = () => { const e = document.getElementById('portrait'); e?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); e?.focus({ preventScroll: true }) }
+  const lack = !p.done[0] && (s.name || s.grade) ? (s.name ? '年級' : '名字') : null
+  return <><div className="prog" data-full={n === 4}><p role="status"><b>{n === 4 ? '學習側寫完成了' : `學習側寫 ${n}／4`}</b><span>{n === 4 ? '隨時回來改，內容會跟著更新。' : `還差：${miss.map(m => (m[0] === '基本資料' && lack ? lack : m[0])).join('、')}`}</span></p><button type="button" className="btn small" onClick={show}>看我的側寫</button></div>
+    <div className="two"><div className="stack">{children}</div><Portrait p={p} /></div></>
+}
 
 export function Habits() {
   const s = useStore(), h = s.habits, sc = useLoad(loadScopes), set = (x: Partial<typeof h>) => update(o => ({ habits: { ...o.habits, ...x, set: true } }))

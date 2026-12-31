@@ -72,7 +72,7 @@ export function streak(st: Pick<State, 'attempts' | 'sessions'>, now = Date.now(
   return n
 }
 
-/** 學員畫像：由設定與紀錄推出來，沒資料的部分回 null，不編造 */
+/** 學習側寫：由設定與紀錄推出來，沒資料的部分回 null，不編造 */
 export function portrait(st: State, subjects: string[]) {
   const h = st.habits, hour = +h.start.split(':')[0]
   const rhythm = !h.set ? null : `${hour < 12 ? '晨光' : hour < 18 ? '午後' : '夜讀'}${h.focus <= 20 ? '短衝' : h.focus >= 45 ? '長跑' : '穩步'}型`

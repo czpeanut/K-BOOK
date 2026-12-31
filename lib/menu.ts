@@ -4,7 +4,7 @@ export type Menu = { id: string; title: string; desc: string; say: string; color
 /** 主選單（3D 入口、簡易選單、頁首導覽共用） */
 export const MENU: Menu[] = [
   {
-    id: 'setup', title: '設定', desc: '生成專屬學員畫像', color: '#5b7fb5', say: '填好這三項，就能畫出專屬的學員畫像。',
+    id: 'setup', title: '設定', desc: '整理你的學習側寫', color: '#5b7fb5', say: '填好這三項，就能整理出你的學習側寫：讀書節奏、強弱科和考試倒數。',
     subs: [
       { title: '讀書習慣', desc: '番茄鐘、每日時間、讀書時段', href: '/setup/habits', say: '你習慣讀多久休息一次？番茄鐘照你的節奏來。' },
       { title: '月考成績／強弱科', desc: '登錄成績，標記強科與弱科', href: '/setup/scores', say: '登錄之後，會直接接到學情分析。' },
